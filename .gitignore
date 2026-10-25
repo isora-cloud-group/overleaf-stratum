@@ -1,0 +1,29 @@
+# ============================================================================
+# STRATUM-CORE - Overleaf Community Edition
+# Repository: stratum-apps / overleaf
+# Isolation by design, not by discipline.
+# ============================================================================
+
+# Environment variables and sensitive secrets
+.env
+.env.*
+!.env.example
+*.secret
+*.key
+
+# Local maintenance backups (Manual snapshots on host)
+backups/
+*.tar.gz
+
+# Temporary and LaTeX compilation artifacts
+tmp/
+*.log
+*.aux
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+
+# Operating System metadata
+.DS_Store
+Thumbs.db
