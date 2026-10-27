@@ -2,12 +2,14 @@
 *(Ultra-Full TeX Live 2026 Scheme-Full)*
 
 > *"Enterprise collaborative LaTeX studio packaged for Stratum tenant isolation."*
+>
+> 📖 **[Manual de Operación y Despliegue Paso a Paso](docs/MANUAL_DE_USO.md)**
 
 [![Architecture](https://img.shields.io/badge/Architecture-Stratum%20Core%20v2.0-4f46e5?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/sandra-puerto/stratum-core)
 [![Author](https://img.shields.io/badge/Author-Sandra%20Puerto%20%7C%20Isora-f59e0b?style=for-the-badge&logo=linkedin&logoColor=white)](https://stratum.isora.com.co)
 [![Engine](https://img.shields.io/badge/LaTeX-TeX%20Live%20Scheme--Full-0284c7?style=for-the-badge&logo=overleaf&logoColor=white)](https://www.overleaf.com)
 [![Security](https://img.shields.io/badge/Security-Cap--Drop%20%7C%20No--New--Privileges-emerald?style=for-the-badge)](SECURITY.md)
-[![License](https://img.shields.io/badge/License-FSL--1.1--Apache--2.0-blue.svg?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg?style=for-the-badge)](LICENSE)
 
 **Product Suite:** Stratum Sovereign Multi-Tenant Architecture  
 **Repository:** `stratum-overleaf` *(overleaf-stratum)*  
@@ -278,9 +280,8 @@ stratum db backup ${TENANT_ORG} overleaf --engine mongo
 
 ## 8. Author & Ownership
 
-**Stratum-Overleaf** was architected and packaged by **Sandra Gabriela Puerto Torres** and is the intellectual property of the author and all her associated brands (including **Isora Cloud Group**).
-
-* **Architecture & Packaging:** Sandra Gabriela Puerto Torres / Isora Cloud Group
+* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres / Isora Cloud Group
+* **Engineering & Synthesis:** AI-Augmented Engineering (Google Gemini, DeepSeek, Claude)
 * **Websites:** [https://stratum.isora.com.co](https://stratum.isora.com.co) · [https://sandrapuerto.com](https://sandrapuerto.com)
 * **General Inquiries:** [contact@isora.com.co](mailto:contact@isora.com.co)
 * **Security Operations:** [security@isora.com.co](mailto:security@isora.com.co)
@@ -290,8 +291,8 @@ stratum db backup ${TENANT_ORG} overleaf --engine mongo
 
 ## 9. License
 
-This project is licensed under the **Functional Source License, Version 1.1, Apache 2.0 Change License (FSL-1.1-Apache-2.0)**. See the [LICENSE](LICENSE) file for details.
-Upstream Overleaf Community Edition remains licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+This orchestration harness and configuration suite is licensed under the **Apache License, Version 2.0 (Apache-2.0)**. See the [LICENSE](LICENSE) file for details.  
+Upstream Overleaf Community Edition remains independently licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
 
 ---
 

@@ -1,0 +1,13 @@
+# .cursorrules — Stratum-Overleaf Rules for AI and IDE
+
+# 1. Architectural Guardrails
+- Workload connects ONLY to `stratum_${TENANT_ORG}_internal`.
+- Never attach this container directly to `stratum_dmz` or publish host ports.
+- MongoDB URI must point to `stratum-database-nginx:27017`.
+- Redis must point to sovereign local instance `redis`.
+- Keep `init: true` enabled for zombie reaping during LaTeX compilations.
+- Maintain `tmpfs: /tmp` for fast volatile compilation.
+
+# 2. Metadata & Licensing
+- License: Apache License, Version 2.0 (Apache-2.0) with AGPL-3.0 Safe Harbor.
+- Author: Sandra Gabriela Puerto Torres / Isora Cloud Group.

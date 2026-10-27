@@ -3,7 +3,7 @@
 **Repository:** `stratum-overleaf` *(overleaf-stratum)*  
 **Security Operations:** security@isora.com.co  
 **General Contact:** contact@isora.com.co  
-**Revision:** 2.1.0  
+**Revision:** 3.1.0  
 **Status:** Production  
 
 ---
@@ -14,8 +14,8 @@ Security updates are provided for the following active revisions:
 
 | Component | Supported Revision | Status |
 |---|---|---|
-| `sharelatex` | 2.0.x | :white_check_mark: Active / Supported |
-| Platform Baseline | 2.x | :white_check_mark: Supported |
+| `sharelatex` | 3.1.x | :white_check_mark: Active / Supported |
+| Platform Baseline | 2.x / 3.x | :white_check_mark: Supported |
 | Older releases (Legacy Core Islands) | < 2.0 | :x: Unsupported |
 
 The current revision of each component is declared in the header and Document Control table of its respective `docker-compose.yml` and `README.md`. Consumers are expected to track the current revisions of the repository.
