@@ -136,10 +136,20 @@ Una vez finalizada la compilación, la imagen quedará registrada localmente com
 
 ## 6. Paso 4: Despliegue y Puesta en Marcha
 
-Inicie los contenedores en segundo plano:
+### Modo A: Producción Soberana en Stratum (Recomendado)
+En producción, Overleaf se conecta automáticamente al Redis soberano de `stratum-org` y al MongoDB del Core mediante el proxy L4:
 
 ```bash
+# Iniciar Overleaf conectado a la isla organizacional y al core
 docker compose up -d
+```
+
+### Modo B: Staging / Pruebas Locales Autónomas (`--profile standalone`)
+Si un desarrollador desea probar Overleaf en su máquina local sin tener levantado `stratum-core` ni `stratum-org`:
+1. Descomente la sección `ports:` en `docker-compose.yml` (`- "8080:80"`).
+2. Ejecute con el perfil `standalone` (este modo levanta automáticamente un MongoDB con Replica Set `rs0` y un Redis local dedicado):
+```bash
+docker compose --profile standalone up -d
 ```
 
 ### Verificación de Estado
@@ -147,9 +157,9 @@ docker compose up -d
 docker compose ps
 ```
 
-Debe confirmar que ambos contenedores se encuentran en ejecución:
-* `stratum-app-<org>-overleaf` (Estado `Up`)
-* `stratum-app-<org>-overleaf-redis` (Estado `Up (healthy)`)
+Debe confirmar que los contenedores se encuentran en ejecución:
+* En Producción: `stratum-app-<org>-overleaf` (Estado `Up`)
+* En Modo Standalone: `stratum-app-<org>-overleaf`, `...-redis`, `...-mongo-standalone`, `...-mongo-init`
 
 Para monitorear el arranque inicial de Overleaf (toma ~30 segundos mientras sincroniza la base de datos):
 ```bash
