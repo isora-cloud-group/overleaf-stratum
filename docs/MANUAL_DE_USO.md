@@ -106,12 +106,12 @@ nano .env
 | Variable | Descripción | Ejemplo |
 | :--- | :--- | :--- |
 | `TENANT_ORG` | Identificador único del inquilino | `sgpt` |
-| `OVERLEAF_SITE_URL` | URL pública donde residirá Overleaf | `https://latex.sgpt.isora.com.co` |
-| `OVERLEAF_NAV_TITLE` | Título institucional en la barra de navegación | `SGPT LaTeX Studio` |
+| `OVERLEAF_SITE_URL` | URL pública donde residirá Overleaf | `https://latex.acme.example.com` |
+| `OVERLEAF_NAV_TITLE` | Título institucional en la barra de navegación | `Acme LaTeX Studio` |
 | `OVERLEAF_SESSION_SECRET` | Secreto maestro de cookies de sesión | *(Generar cadena aleatoria de 48+ chars)* |
-| `OVERLEAF_MONGO_URL` | Cadena de conexión hacia MongoDB | `mongodb://sgpt:<pass>@stratum-database-nginx:27017/sgpt_overleaf?authSource=sgpt_overleaf` |
+| `OVERLEAF_MONGO_URL` | Cadena de conexión hacia MongoDB | `mongodb://acme:<pass>@stratum-database-nginx:27017/acme_overleaf?authSource=acme_overleaf` |
 | `REDIS_PASSWORD` | Contraseña del Redis soberano local | *(Generar contraseña segura)* |
-| `OVERLEAF_ADMIN_EMAIL` | Correo del administrador inicial | `admin@sgpt.isora.com.co` |
+| `OVERLEAF_ADMIN_EMAIL` | Correo del administrador inicial | `admin@acme.example.com` |
 
 > [!IMPORTANT]
 > Defina de forma fija `OVERLEAF_SESSION_SECRET` en su `.env`. Si no lo define, cada vez que reinicie o actualice el contenedor todos los usuarios conectados perderán su sesión y tendrán que volver a iniciarla.
@@ -165,7 +165,7 @@ Overleaf CE cuenta con una ruta especial de inicialización única para crear la
 
 1. Visite la URL de su instancia con la ruta `/launchpad`:
    ```
-   https://latex.<org>.isora.com.co/launchpad
+   https://latex.<org>.example.com/launchpad
    ```
 2. Ingrese el correo electrónico del administrador (definido en `OVERLEAF_ADMIN_EMAIL`) y elija una contraseña segura.
 3. Al completar el formulario, la ruta `/launchpad` se deshabilitará automáticamente para proteger la seguridad de la plataforma.
@@ -181,12 +181,12 @@ Para que los usuarios puedan colaborar en tiempo real sin desconexiones, el prox
 ```nginx
 server {
     listen 80;
-    server_name latex.sgpt.isora.com.co;
+    server_name latex.acme.example.com;
 
     client_max_body_size 128M;
 
     location / {
-        proxy_pass http://stratum-app-sgpt-overleaf:80;
+        proxy_pass http://stratum-app-acme-overleaf:80;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
