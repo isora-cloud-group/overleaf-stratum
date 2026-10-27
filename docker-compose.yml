@@ -90,12 +90,11 @@ services:
         fi
         exec /sbin/my_init
 
-    # Process Reaper (Mitigates zombie process accumulation from LaTeX subcompilers)
-    init: true
-
-    depends_on:
-      redis:
-        condition: service_healthy
+    # --- Local Dev / Staging Port Exposure ---
+    # In Stratum production, ingress is mediated by stratum-org boundary.
+    # For standalone localhost testing without stratum-org, uncomment below:
+    # ports:
+    #   - "8080:80"
 
     environment:
       # --- System Environment, Production Mode & Security Hardening ---
@@ -309,6 +308,9 @@ services:
       retries: 3
       start_period: 3s
 
+    profiles:
+      - standalone
+
     labels:
       org.opencontainers.image.authors: "Sandra Gabriela Puerto Torres / Isora Cloud Group <contact@isora.com.co>"
       org.opencontainers.image.vendor: "Isora Cloud Group"
@@ -317,8 +319,52 @@ services:
       com.stratum-core.component: "consumer-workload"
       com.stratum-core.workload: "overleaf-redis"
       com.stratum-core.organization: "${TENANT_ORG:-tenant}"
-      com.stratum-core.revision: "3.1.0"
+      com.stratum-core.revision: "3.2.0"
       com.stratum-core.slogan: "Isolation by design, not by discipline."
+
+  # --------------------------------------------------------------------------
+  # 3. Standalone Mode Persistence (Local MongoDB with Replica Set 'rs0')
+  # Activated ONLY with: docker compose --profile standalone up -d
+  # Emulates Stratum Core persistence locally for developer tests without infrastructure.
+  # --------------------------------------------------------------------------
+  mongo:
+    <<: *defaults
+    image: ${MONGO_IMAGE:-mongo:7.0}
+    container_name: stratum-app-${TENANT_ORG:-tenant}-overleaf-mongo-standalone
+    command: ["mongod", "--bind_ip_all", "--replSet", "rs0"]
+    volumes:
+      - ./data/mongo:/data/db:rw
+    networks:
+      tenant_network:
+        aliases:
+          - stratum-database-nginx
+          - mongo
+    profiles:
+      - standalone
+
+  mongo-init:
+    image: ${MONGO_IMAGE:-mongo:7.0}
+    container_name: stratum-app-${TENANT_ORG:-tenant}-overleaf-mongo-init
+    depends_on:
+      - mongo
+    entrypoint:
+      - bash
+      - -c
+      - |
+        sleep 3
+        mongosh --host mongo:27017 --eval '
+          try {
+            rs.status();
+          } catch (e) {
+            rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] });
+          }
+        ' 2>/dev/null || true
+    networks:
+      tenant_network:
+        aliases:
+          - mongo-init
+    profiles:
+      - standalone
 
 networks:
   tenant_network:
