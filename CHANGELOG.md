@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Password reset enumeration defense (`OVERLEAF_DISABLE_PASSWORD_RESET=true`) intercepting `/user/password/reset` with 302 redirect.
 - Sovereign dedicated Redis instance with 200MB memory cap and disabled administrative commands.
 - International audit specification (`AUDIT.md`) with legal non-certification disclaimer.
-- FSL-1.1-Apache-2.0 licensing for Stratum orchestration harness.
+- Apache-2.0 licensing for Stratum orchestration harness (with AGPL-3.0 Safe Harbor for Overleaf CE).
 
 ### Security
 - Enforced `no-new-privileges: true` and dropped all capabilities (`cap_drop: ALL`).
