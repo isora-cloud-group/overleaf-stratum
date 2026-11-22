@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "schedule": [
+    "before 05:00 on monday"
+  ],
+  "docker-compose": {
+    "fileMatch": [
+      "(^|/)docker-compose(\\.outbound)?\\.yml$",
+      "(^|/)\\.env\\.example$"
+    ]
+  },
+  "dockerfile": {
+    "fileMatch": [
+      "(^|/)Dockerfile$"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchDatasources": ["docker"],
+      "pinDigests": true,
+      "groupName": "stratum-overleaf-docker-images"
+    }
+  ]
+}

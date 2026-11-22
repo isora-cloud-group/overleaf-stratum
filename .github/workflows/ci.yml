@@ -1,0 +1,226 @@
+name: Continuous Integration & Security Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  # --------------------------------------------------------------------------
+  # 1. Workflow Linting, Dockerfile Linting & Secret Scanning
+  # --------------------------------------------------------------------------
+  lint-and-secrets:
+    name: Workflow, Dockerfile & Secret Scanning
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate GitHub Actions Workflows (actionlint)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7
+
+      - name: Lint Hardened Dockerfile (hadolint)
+        run: |
+          # DL3002 ignored: Overleaf Phusion /sbin/my_init requires root supervisor before dropping worker privileges
+          docker run --rm -i ghcr.io/hadolint/hadolint:v2.12.0-alpine hadolint --ignore DL3002 - < Dockerfile
+
+      - name: Scan Git History for Secrets (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.2 detect --source=/repo --verbose --no-banner
+
+  # --------------------------------------------------------------------------
+  # 2. Multi-Profile Compose Matrix Validation (4 Scenarios + Outbound)
+  # --------------------------------------------------------------------------
+  validate-compose:
+    name: Compose Matrix (${{ matrix.profile }})
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile:
+          - multi-org
+          - multi-org-dedicated
+          - unique-org-dedicated
+          - standalone
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Validate Profile Specification (${{ matrix.profile }})
+        run: |
+          docker compose --env-file .env.example --profile "${{ matrix.profile }}" config --quiet
+
+      - name: Validate Outbound Override Compatibility
+        if: matrix.profile != 'standalone'
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.outbound.yml --profile "${{ matrix.profile }}" config --quiet
+
+  # --------------------------------------------------------------------------
+  # 3. Compose Contracts, Required Variables & Architectural Invariants
+  # --------------------------------------------------------------------------
+  verify-contracts:
+    name: Contract, Env Enforcement & Invariants Audit
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Verify Zero Unprofiled Services & Legacy Profile Removal
+        run: |
+          UNPROFILED=$(docker compose --env-file .env.example config --services)
+          if [ -n "$UNPROFILED" ]; then
+            echo "Error: Services found without explicit 'profiles:' attribute: $UNPROFILED"
+            exit 1
+          fi
+          if grep -qE '^\s*-\s*all\s*$' docker-compose.yml; then
+            echo "Error: Legacy profile 'all' must not exist in docker-compose.yml!"
+            exit 1
+          fi
+
+      - name: Verify Required Environment Variable Enforcement
+        run: |
+          for var in DB_PASSWORD CACHE_PASSWORD MONGO_ROOT_PASSWORD OVERLEAF_SESSION_SECRET OVERLEAF_INVITE_TOKEN_SECRET OVERLEAF_SITE_URL; do
+            cp .env.example .env.ci
+            sed -i "s/^${var}=.*/${var}=/" .env.ci
+            if docker compose --env-file .env.ci --profile unique-org-dedicated config >/dev/null 2>&1; then
+              echo "Error: Compose succeeded when required variable '${var}' was empty!"
+              rm -f .env.ci
+              exit 1
+            fi
+          done
+          rm -f .env.ci
+
+      - name: Verify Unique-Org Alias, App-Internal Confinement & Zero Public Ports
+        run: |
+          UO_CFG=$(docker compose --env-file .env.example --profile unique-org-dedicated config)
+          echo "$UO_CFG" | grep -q 'app-overleaf' || { echo "Error: unique-org-dedicated missing app-overleaf alias"; exit 1; }
+          echo "$UO_CFG" | grep -q 'internal: true' || { echo "Error: app_internal missing internal: true"; exit 1; }
+
+          # Engines (mongo, mongo-init, valkey) must NEVER attach to tenant_network, stratum_applications, or stratum_outbound
+          MO_OUT=$(docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.outbound.yml --profile multi-org-dedicated config)
+          for eng in mongo mongo-init valkey; do
+            BLOCK=$(echo "$MO_OUT" | awk "/^  ${eng}:/{flag=1;next}/^  [a-z0-9_-]+:/{flag=0}flag")
+            if echo "$BLOCK" | grep -qE 'tenant_network:|stratum_applications:|stratum_outbound:'; then
+              echo "Error: Engine '${eng}' attached outside app_internal!"
+              exit 1
+            fi
+          done
+
+          # Zero Public Ports: never bind 0.0.0.0 or ::; only standalone may bind 127.0.0.1
+          if grep -E '0\.0\.0\.0:|:::' docker-compose.yml; then
+            echo "Error: Public interface port binding detected in docker-compose.yml!"
+            exit 1
+          fi
+          PORT_LINES=$(grep -n 'ports:' docker-compose.yml || true)
+          [ "$(echo "$PORT_LINES" | wc -l)" -eq 1 ] || { echo "Error: Expected exactly 1 ports directive (standalone only)"; exit 1; }
+          SA_PORTS=$(docker compose --env-file .env.example --profile standalone config)
+          echo "$SA_PORTS" | grep -q 'host_ip: 127.0.0.1' || { echo "Error: standalone port must bind strictly to 127.0.0.1"; exit 1; }
+
+  # --------------------------------------------------------------------------
+  # 4. Security Hardening, Image Pins & Trivy Vulnerability Scan
+  # --------------------------------------------------------------------------
+  security-audit:
+    name: Security Hardening & Trivy Image Scan
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Verify No Secrets Tracked & Strict .dockerignore
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.key$|\.secret$|\.pem$'; then
+            echo "Error: Sensitive secret files tracked in Git!"
+            exit 1
+          fi
+          for pattern in '^\.env$' '^\.env\.\*$' '^\.git$' '^data/$' '^AUDITORIA\.md$' '^\*\.log$'; do
+            grep -qE "$pattern" .dockerignore || { echo "Error: .dockerignore missing '${pattern}'"; exit 1; }
+          done
+
+      - name: Verify Zero :latest Tags, CON-08 Shell-Escape Default & Engine Hardening
+        run: |
+          grep -q '^ARG SHARELATEX_VERSION=5.5.0$' Dockerfile
+          if grep -E 'image:.*:latest(\s|$)' docker-compose.yml .env.example; then
+            echo "Error: Disallowed ':latest' tag found!"
+            exit 1
+          fi
+          for p in multi-org multi-org-dedicated unique-org-dedicated standalone; do
+            RENDERED=$(docker compose --env-file .env.example --profile "$p" config)
+            if echo "$RENDERED" | grep -E '^\s*image:.*:latest(\s|$)'; then
+              echo "Error: Rendered profile '$p' resolved to :latest!"
+              exit 1
+            fi
+          done
+          SA_CFG=$(docker compose --env-file .env.example --profile standalone config)
+          echo "$SA_CFG" | grep -q 'ENABLE_SHELL_ESCAPE: "false"' || { echo "Error: ENABLE_SHELL_ESCAPE must default to false"; exit 1; }
+          for svc in mongo mongo-init valkey; do
+            BLOCK=$(echo "$SA_CFG" | awk "/^  ${svc}:/{flag=1;next}/^  [a-z0-9_-]+:/{flag=0}flag")
+            echo "$BLOCK" | grep -q 'read_only: true' || { echo "Error: ${svc} missing read_only: true"; exit 1; }
+            echo "$BLOCK" | grep -q 'no-new-privileges:true' || { echo "Error: ${svc} missing no-new-privileges:true"; exit 1; }
+            echo "$BLOCK" | grep -q -- '- ALL' || { echo "Error: ${svc} missing cap_drop: ALL"; exit 1; }
+          done
+          VALKEY_BLOCK=$(echo "$SA_CFG" | awk "/^  valkey:/{flag=1;next}/^  [a-z0-9_-]+:/{flag=0}flag")
+          echo "$VALKEY_BLOCK" | grep -q 'user: "999:1000"' || { echo "Error: valkey must run as 999:1000"; exit 1; }
+          echo "$VALKEY_BLOCK" | grep -q -- '--aclfile /tmp/users.acl' || { echo "Error: valkey missing --aclfile /tmp/users.acl"; exit 1; }
+
+      - name: Vulnerability Scan on Pinned Upstream Images (Trivy)
+        run: |
+          docker run --rm aquasec/trivy:0.58.2 image --exit-code 0 --severity HIGH,CRITICAL --no-progress valkey/valkey:8.1-alpine
+          docker run --rm aquasec/trivy:0.58.2 image --exit-code 0 --severity HIGH,CRITICAL --no-progress mongo:8.0
+          docker run --rm aquasec/trivy:0.58.2 image --exit-code 0 --severity HIGH,CRITICAL --no-progress sharelatex/sharelatex:5.5.0
+
+  # --------------------------------------------------------------------------
+  # 5. Isolated Runtime Smoke Test (Mongo 8.0 rs0 + Valkey 8.1 ACL)
+  # --------------------------------------------------------------------------
+  engines-smoke-test:
+    name: Isolated MongoDB 8.0 (rs0) & Valkey 8.1 ACL Smoke Test
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    needs: [lint-and-secrets, validate-compose, verify-contracts, security-audit]
+    env:
+      SMOKE_PROJECT: ovl-ci-${{ github.run_id }}
+      APP_INTERNAL_NETWORK: ovl-ci-${{ github.run_id }}_internal
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Boot Isolated MongoDB 8.0 (rs0) & Valkey 8.1 ACL Engines
+        run: |
+          docker compose --env-file .env.example --profile unique-org-dedicated -p "$SMOKE_PROJECT" up -d valkey mongo mongo-init
+
+      - name: Verify Health, Internal Network, ReplicaSet & Valkey ACLs
+        run: |
+          for i in $(seq 1 40); do
+            V_ST=$(docker inspect --format='{{json .State.Health.Status}}' stratum-app-tenant-overleaf-valkey 2>/dev/null || echo '"unknown"')
+            M_ST=$(docker inspect --format='{{json .State.Health.Status}}' stratum-app-tenant-overleaf-mongo 2>/dev/null || echo '"unknown"')
+            if [ "$V_ST" = '"healthy"' ] && [ "$M_ST" = '"healthy"' ]; then
+              break
+            fi
+            [ "$i" -eq 40 ] && { docker compose --env-file .env.example --profile unique-org-dedicated -p "$SMOKE_PROJECT" logs; exit 1; }
+            sleep 2
+          done
+
+          RC=$(docker wait stratum-app-tenant-overleaf-mongo-init)
+          [ "$RC" -eq 0 ] || { docker logs stratum-app-tenant-overleaf-mongo-init; exit 1; }
+
+          [ "$(docker network inspect "$APP_INTERNAL_NETWORK" --format '{{.Internal}}')" = "true" ]
+          PONG=$(docker exec stratum-app-tenant-overleaf-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli ping')
+          [ "$PONG" = "PONG" ]
+          CFG=$(docker exec stratum-app-tenant-overleaf-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli CONFIG GET maxmemory' 2>&1 || true)
+          echo "$CFG" | grep -qiE "NOPERM|no permissions"
+
+          AUTH_OK=$(docker exec stratum-app-tenant-overleaf-mongo mongosh --quiet --eval 'db.getSiblingDB("tenant_overleaf").auth("tenant_overleaf", "sample_secure_mongo_app_password_change_in_prod").ok')
+          [ "$AUTH_OK" = "1" ]
+
+      - name: Teardown Isolated Smoke Stack
+        if: always()
+        run: |
+          docker compose --env-file .env.example --profile unique-org-dedicated -p "$SMOKE_PROJECT" down -v || true

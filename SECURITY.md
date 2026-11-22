@@ -3,7 +3,7 @@
 **Repository:** `stratum-overleaf` *(overleaf-stratum)*  
 **Security Operations:** security@isora.com.co  
 **General Contact:** contact@isora.com.co  
-**Revision:** 3.1.0  
+**Revision:** `3.2.0` *(Stratum Architecture v3.0.0)*  
 **Status:** Production  
 
 ---
@@ -14,11 +14,9 @@ Security updates are provided for the following active revisions:
 
 | Component | Supported Revision | Status |
 |---|---|---|
-| `sharelatex` | 3.1.x | :white_check_mark: Active / Supported |
-| Platform Baseline | 2.x / 3.x | :white_check_mark: Supported |
-| Older releases (Legacy Core Islands) | < 2.0 | :x: Unsupported |
-
-The current revision of each component is declared in the header and Document Control table of its respective `docker-compose.yml` and `README.md`. Consumers are expected to track the current revisions of the repository.
+| `stratum-overleaf` (`sharelatex/sharelatex:5.5.0`) | `3.2.x` (`Stratum v3.0.0`) | :white_check_mark: Active / Supported |
+| Platform Baseline | `3.0.x` / `3.2.x` | :white_check_mark: Supported |
+| Older releases (Legacy unprofiled / Redis 7) | `< 3.2.0` | :x: Unsupported |
 
 ---
 
@@ -26,27 +24,15 @@ The current revision of each component is declared in the header and Document Co
 
 **Do not report security vulnerabilities through public GitHub issues, discussions, or any other public channel.**
 
-To report a vulnerability, send an email to:
-
-> **security@isora.com.co**
-
-Include the following information in the report:
-
-1. **Type of vulnerability:** A short classification (e.g., privilege escalation, lateral movement, compiler breakout, container escape, misconfiguration).
-2. **Affected component:** Specify `sharelatex`, `docker-compose.yml`, or the workload as a whole.
-3. **Affected revision:** The revision number declared in the component's header (e.g., 2.0.0).
-4. **Description:** A precise description of the issue and the conditions under which it manifests.
-5. **Reproduction steps:** A minimal, reproducible sequence of actions demonstrating the vulnerability.
-6. **Impact assessment:** An evaluation of the potential consequences if left unaddressed.
-7. **Suggested remediation:** Optional. Any proposed patch or mitigation.
-
-If the report contains sensitive information, encrypt the communication or arrange a secure channel via an initial unencrypted email containing no sensitive details.
+Send vulnerability reports to **security@isora.com.co**, including:
+1. **Type of vulnerability** (e.g., LaTeX compiler breakout, shell-escape bypass, network leakage, capability escalation, credential leak).
+2. **Affected component** (`sharelatex-*`, `mongo`, `mongo-init`, `valkey`, `Dockerfile`, `docker-compose.yml`, `docker-compose.outbound.yml`).
+3. **Affected revision** (e.g., `3.2.0`).
+4. **Description, reproduction steps, and impact assessment**.
 
 ---
 
 ## 3. Response Timeline
-
-The following timeline is committed on a best-effort basis:
 
 | Stage | Target |
 |---|---|
@@ -61,11 +47,11 @@ The following timeline is committed on a best-effort basis:
 
 ## 4. Disclosure Process
 
-1. **Report received:** The reporter receives acknowledgment.
-2. **Triage:** The issue is reproduced and classified.
-3. **Remediation:** A fix is developed and validated in a staging environment.
-4. **Release:** The fix is published as a new revision of the affected component.
-5. **Advisory:** A public disclosure advisory is issued with credit to the reporter unless anonymity is requested.
+1. **Report received:** Reporter receives acknowledgment.
+2. **Triage:** Issue reproduced and classified.
+3. **Remediation:** Fix developed and verified in an isolated staging environment.
+4. **Release:** Fix published as a new revision with updated changelog.
+5. **Advisory:** Public disclosure issued with optional reporter credit.
 
 ---
 
@@ -73,35 +59,33 @@ The following timeline is committed on a best-effort basis:
 
 ### 5.1 In scope
 
-- Configuration errors in `docker-compose.yml` or container capability grants.
-- LaTeX compiler sandboxing bypasses or escape mechanisms leading to container compromise.
-- Lateral movement vectors out of the declared tenant internal network (`stratum_${TENANT_ORG}_internal`).
-- Hardcoded secrets, keys, or credentials in version-controlled manifests.
-- Privilege escalation via mounted host storage (`/var/lib/overleaf`).
+- Misconfigurations in `docker-compose.yml`, `docker-compose.outbound.yml`, or `Dockerfile` permitting bypass of `ENABLE_SHELL_ESCAPE=false`, ImageMagick `PDF/EPS/PS/XPS` restrictions, or `.dockerignore` build-context exclusions.
+- Network confinement leaks out of `app_internal` (`internal: true`), `stratum_${TENANT_ORG}_internal`, or `stratum_applications`, or host port bindings on `0.0.0.0` / `::`.
+- Weaknesses in Valkey 8.1 `--aclfile` (`CONFIG`, `MODULE`, `DEBUG`, `SHUTDOWN`, `ACL`, `SAVE`, `BGSAVE`, `BGREWRITEAOF`, `REPLICAOF`, `SLAVEOF`), MongoDB 8.0 `--keyFile` / `rs0` isolation, or credential exposure in container `argv`.
+- Hardcoded secrets in version-controlled manifests.
 
 ### 5.2 Out of scope
 
-- Vulnerabilities in upstream TeX Live binaries or CTAN packages.
-- Vulnerabilities in upstream Overleaf Community Edition source code.
-- Denial-of-service attacks requiring physical or root access to the host.
-- Social engineering against infrastructure operators.
-- Vulnerabilities in host-level OS configuration (firewall, SSH, kernel).
+- Upstream vulnerabilities in Overleaf CE (`sharelatex/sharelatex:5.5.0`), TeX Live/CTAN packages, MongoDB (`mongo:8.0`), or Valkey (`valkey/valkey:8.1-alpine`).
+- RCE or data exposure caused by operators explicitly setting `ENABLE_SHELL_ESCAPE=true` or relaxing `policy.xml` for untrusted users.
+- Intra-organization lateral movement between applications sharing `stratum_${TENANT_ORG}_internal` when an operator selects standard `multi-org` instead of `multi-org-dedicated` (governed by Shared Responsibility).
+- Denial-of-service requiring physical or root access to the host.
 
 ---
 
 ## 6. Safe Harbor
 
-Security research conducted in good faith against deployments of `stratum-apps/overleaf` is considered authorized. The maintainer will not pursue legal action against researchers adhering to standard responsible disclosure guidelines.
+Good-faith security research adhering to responsible disclosure guidelines against deployments of `stratum-overleaf` is authorized.
 
 ---
 
 ## 7. Security Hardening Controls for Operators
 
-1. **No Host Published Ports:** This service publishes zero ports to the physical host interface. All web ingress must route exclusively through the organization's boundary client or reverse proxy.
-2. **`OVERLEAF_ALLOW_PUBLIC_ACCESS=false`:** Disables open registration, ensuring access control is enforced at the organization's edge boundary (e.g., Cloudflare Access, SAML/IdP).
-3. **Resource Bounding:** Enforces `mem_limit: 4G` and `pids_limit: 500` to prevent compiler fork bombs and memory exhaustion attacks.
-4. **Privilege Confinement:** Applies `security_opt: [no-new-privileges:true]` across runtime containers.
-5. **Least Privilege Capabilities:** Retains only required capabilities (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`, `NET_BIND_SERVICE`).
+1. **Zero Public Ports (`0.0.0.0` / `::` Prohibited):** Production profiles (`multi-org`, `multi-org-dedicated`, `unique-org-dedicated`) publish zero host ports. Only `--profile standalone` binds strictly to `127.0.0.1:${APP_LOCAL_PORT:-8080}:80` (ADR-0007).
+2. **Linux Kernel Network Namespace Confinement:** `app_internal` enforces `internal: true` and `enable_ipv6: false`. In `*-dedicated` and `standalone`, `mongo`, `mongo-init`, and `valkey` live exclusively inside `app_internal`; `stratum_outbound` is detached by default (`docker-compose.outbound.yml`).
+3. **TeX Shell-Escape Disabled by Default (`CON-08`):** `ENABLE_SHELL_ESCAPE` defaults to `"false"`, `texmf.cnf` sets `shell_escape = 0`, `gnuplot` and `inkscape` are excluded from `shell_escape_commands`, and ImageMagick keeps `PDF/EPS/PS/XPS` coders restricted.
+4. **Valkey 8.1 ACLs & MongoDB 8.0 Hardening:** Valkey runs non-root (`999:1000`, `read_only: true`, `cap_drop: [ALL]`, `--aclfile /tmp/users.acl` `0600`); MongoDB 8.0 runs `read_only: true` with `--replSet rs0 --keyFile` and `no-new-privileges:true`.
+5. **Resource Bounds & Strict Build Context:** `sharelatex-*` enforces `init: true`, `cap_drop: ALL` (6 minimal runtime caps), `no-new-privileges:true`, `memory: 4G`, `pids: 1000`, `tmpfs /tmp` (`nosuid,nodev,exec`), and `.dockerignore` excluding `.env*`, `.git`, `data/`, `AUDITORIA.md`, and `*.log`.
 
 ---
 
@@ -110,7 +94,8 @@ Security research conducted in good faith against deployments of `stratum-apps/o
 | Field | Value |
 |---|---|
 | Repository | `stratum-overleaf` *(overleaf-stratum)* |
-| Maintainer | Sandra Gabriela Puerto Torres / Isora Cloud Group (security@isora.com.co) |
-| Revision | 2.1.0 |
-| Status | Production |
+| Maintainer & Architect | Sandra Gabriela Puerto Torres (SGPT) / Isora Cloud Group (`security@isora.com.co`) |
+| AI Engineering | Google Antigravity AI · DeepSeek |
+| Revision | `3.2.0` (`Stratum Core v3.0.0`) |
+| License | Apache-2.0 (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)) |
 | Classification | Public Security Policy |

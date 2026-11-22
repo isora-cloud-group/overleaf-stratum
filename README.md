@@ -1,287 +1,210 @@
 # Stratum-Overleaf · Collaborative LaTeX Studio
-*(Ultra-Full TeX Live 2026 Scheme-Full)*
+*(Ultra-Full TeX Live Scheme-Full · Stratum Core v3.0.0 Architecture)*
 
-> *"Enterprise collaborative LaTeX studio packaged for Stratum tenant isolation."*
+> **«Aislamiento por diseño, no por disciplina»** — *(“Isolation by design, not by discipline”)*  
+> *Stratum is a reference architecture and tooling suite designed to reduce reliance on operational discipline when isolating workloads across Linux kernel network namespaces and `DOCKER-USER` firewall rules; it does not constitute a guarantee of security outcome.*
 >
-> 📖 **[Manual de Operación y Despliegue Paso a Paso](docs/MANUAL_DE_USO.md)**
+> 📖 **[Manual de Operación y Despliegue Paso a Paso](docs/MANUAL_DE_USO.md)** · 📜 **[Third-Party Notices (AGPL-3.0 / SSPL v1)](THIRD-PARTY-NOTICES.md)**
 
-[![Architecture](https://img.shields.io/badge/Architecture-Stratum%20Core%20v2.0-4f46e5?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/sandra-puerto/stratum-core)
-[![Author](https://img.shields.io/badge/Author-Sandra%20Puerto%20%7C%20Isora-f59e0b?style=for-the-badge&logo=linkedin&logoColor=white)](https://stratum.isora.com.co)
-[![Engine](https://img.shields.io/badge/LaTeX-TeX%20Live%20Scheme--Full-0284c7?style=for-the-badge&logo=overleaf&logoColor=white)](https://www.overleaf.com)
-[![Security](https://img.shields.io/badge/Security-Cap--Drop%20%7C%20No--New--Privileges-emerald?style=for-the-badge)](SECURITY.md)
+[![Architecture](https://img.shields.io/badge/Architecture-Stratum%20Core%20v3.0-4f46e5?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/sandra-puerto/stratum-core)
+[![Author](https://img.shields.io/badge/Copyright%20%26%20Architect-Sandra%20Gabriela%20Puerto%20Torres%20(SGPT)-f59e0b?style=for-the-badge&logo=shield&logoColor=white)](https://sandrapuerto.com)
+[![Distributor](https://img.shields.io/badge/Distributor-Isora%20Cloud%20Group-0ea5e9?style=for-the-badge&logo=cloud&logoColor=white)](https://stratum.isora.com.co)
+[![Engine](https://img.shields.io/badge/LaTeX-Overleaf%205.5.0%20%7C%20TeX%20Live%20Full-0284c7?style=for-the-badge&logo=overleaf&logoColor=white)](Dockerfile)
+[![Cache](https://img.shields.io/badge/Cache-Valkey%208.1%20ACL%20(BSD--3)-dc2626?style=for-the-badge&logo=linux&logoColor=white)](THIRD-PARTY-NOTICES.md)
+[![Security](https://img.shields.io/badge/Security-Zero%20Public%20Ports%20%7C%20Shell--Escape%20Off-emerald?style=for-the-badge)](SECURITY.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg?style=for-the-badge)](LICENSE)
 
-**Product Suite:** Stratum Sovereign Multi-Tenant Architecture  
+**Product Suite:** Stratum Sovereign Multi-Tenant Architecture (`v3.0.0`)  
 **Repository:** `stratum-overleaf` *(overleaf-stratum)*  
 **Component:** `consumer-workload`  
-**Revision:** 3.1.0 (Ultra-Full Scheme-Full Unattended)  
+**Revision:** `3.2.0` (`sharelatex/sharelatex:5.5.0`, `mongo:8.0`, `valkey/valkey:8.1-alpine`)  
 **Status:** Production  
 
 ---
 
-## 1. Overview
+## 1. Overview & Honest 4-Scenario Support Matrix
 
-This repository provides a containerized **Overleaf Community Edition** deployment customized for the **Stratum Multi-Tenant Architecture**. It operates as an isolated **Consumer Workload (Tier 3)**, connecting seamlessly to tenant networks without exposing host ports or coupling to underlying platform infrastructure.
+This repository packages **Overleaf Community Edition (`5.5.0`)** with full TeX Live (`scheme-full`) for the **Stratum Architecture (`v3.0.0`)**. Every service in `docker-compose.yml` declares an explicit `profiles:` list so scenario topologies never collide.
 
-### Workload Services
+### Supported Deployment Matrix (4 Explicit Scenarios + Optional Outbound)
 
-| Service | Container | Role | Base Image | Wire Protocol / Port |
-|---|---|---|---|---|
-| `sharelatex` | `stratum-app-${TENANT_ORG}-overleaf` | Collaborative LaTeX editor, web application, compilation service | `overleaf-full:latest` (built from `Dockerfile`) | HTTP :80 (Internal to `stratum_${TENANT_ORG}_internal`) |
-| `redis` | `stratum-app-${TENANT_ORG}-overleaf-redis` | Sovereign in-memory workspace cache, pub/sub, document mutex | `redis:7-alpine` | TCP :6379 (Internal to `stratum_${TENANT_ORG}_internal`) |
+| Profile (`--profile`) | Topology & Isolation Boundary | MongoDB 8.0 (`rs0`) | Valkey 8.1 (`ACL`) | Host Ports | Status |
+|---|---|---|---|---|---|
+| **`multi-org`** | Attaches `sharelatex` strictly to `stratum_${TENANT_ORG}_internal` | Central `stratum-core` via `stratum-database-nginx:27017` | Sovereign `stratum-org` Valkey (`valkey:6379`) | None | Supported |
+| **`multi-org-dedicated`** | Dual-homed `sharelatex` (`stratum_${TENANT_ORG}_internal` + private `app_internal` `internal:true`) | Dedicated `mongo:27017` in `app_internal` | Dedicated `valkey:6379` in `app_internal` | None | **Recommended (Multi-Org)** |
+| **`unique-org-dedicated`** | Dual-homed `sharelatex` (`stratum_applications` alias `app-${APP_PROJECT:-overleaf}` + private `app_internal` `internal:true`) | Dedicated `mongo:27017` in `app_internal` | Dedicated `valkey:6379` in `app_internal` | None | **Required & Recommended (Mono-Org)** |
+| **`standalone`** | Local development/staging inside private `app_internal` (`internal:true`), zero core/org dependencies | Dedicated `mongo:27017` in `app_internal` | Dedicated `valkey:6379` in `app_internal` | `127.0.0.1:${APP_LOCAL_PORT:-8080}:80` | Dev / Staging Only |
 
-### Key Features
+> **Why standard `unique-org` (without `app_internal`) is NOT offered:**  
+> Overleaf requires both a **MongoDB Replica Set (`rs0`)** and a **RESP in-memory broker (Valkey)**. In mono-organization mode (`stratum-core/gateway --profile unique-org`), there is no per-tenant `stratum-org` Valkey broker, and Overleaf's LaTeX compilation surface must not share unsegmented database/cache engines. Therefore, mono-organization deployments **must** use **`unique-org-dedicated`**.
 
-- **Ultra-Full TeX Live Ecosystem:** Includes full `scheme-full` (4,500+ CTAN packages), universal typography, Python Pygments (`minted`), ImageMagick, Inkscape, Ghostscript, and expanded TeX memory limits.
-- **Sovereign In-Memory Pub/Sub:** Dedicated local Redis instance configured with strict 200MB memory cap and `allkeys-lru` eviction to mitigate OOM kernel panics.
-- **Volatile Compilation Workspace:** Builds execute in an in-memory `tmpfs` RAM disk mounted at `/tmp` (1GB) with `exec` privileges, preventing SSD wear and disk exhaustion attacks.
-- **Security Hardened:** Runs with `no-new-privileges: true`, `cap_drop: ALL`, minimal necessary capabilities, and zero published host ports (`0.0.0.0` or `127.0.0.1`).
-- **Enumeration Defense:** Optional `OVERLEAF_DISABLE_PASSWORD_RESET=true` toggle that blocks `/user/password/reset` with an immediate redirect to `/login` when no SMTP relay is provisioned, preventing user enumeration.
+> **Optional Outbound SMTP (`docker-compose.outbound.yml`):**  
+> Disabled by default (`app_internal`, `tenant_network`, and `stratum_applications` are all `internal: true`). If external SMTP relay delivery is needed in production (`multi-org`, `multi-org-dedicated`, `unique-org-dedicated`), attach `stratum_outbound` (`enable_icc=false`, `DOCKER-USER` restricted) solely to `sharelatex-*` via `-f docker-compose.yml -f docker-compose.outbound.yml`. Persistence engines (`mongo`, `valkey`) never attach to `stratum_outbound`.
 
 ---
 
 ## 2. Architecture & Confinement
 
-Within the Stratum topology, this workload executes strictly inside the tenant organization's private bridge network. It does not publish ports to the Docker host; all ingress arrives through the Organization Boundary Router, and all database transactions route to MongoDB via the boundary egress proxy.
+Network isolation is implemented via **Linux kernel network namespaces (`internal: true`, `enable_ipv6: false`) and netfilter `DOCKER-USER` firewall rules** in `stratum-core`:
 
 ```mermaid
 graph TB
-    subgraph OrgNet ["Tenant Private Network: stratum_${TENANT_ORG}_internal"]
-        Router["Organization Boundary Router<br/>(stratum-org)"]
-        
-        subgraph Workload ["Overleaf Workload Stack"]
-            App["Overleaf Studio :80<br/>stratum-app-${TENANT_ORG}-overleaf"]
-            Redis["Sovereign Redis :6379<br/>stratum-app-${TENANT_ORG}-overleaf-redis"]
-            Vol[("Persistent Storage<br/>stratum-${TENANT_ORG}-overleaf-data")]
-            Tmp["tmpfs /tmp (1GB RAM)<br/>Volatile TeX Cache"]
-        end
-        
-        Router -->|L7 HTTP and WebSocket Ingress| App
-        App -->|TCP :6379 PubSub and Mutex| Redis
-        App --- Vol
-        App --- Tmp
-        App -->|TCP :27017 Split-Horizon Egress| Router
+    subgraph MultiOrg ["Multi-Org Dedicated (--profile multi-org-dedicated)"]
+        OrgRouter["stratum-org-TENANT-nginx"]
+        OrgNet(("stratum_TENANT_internal<br/>internal: true"))
+        AppMO["sharelatex-multi-org-dedicated<br/>(alias: overleaf)"]
+        OrgRouter -->|"L7 HTTP/WS :80"| OrgNet --> AppMO
     end
+
+    subgraph UniqueOrg ["Mono-Org Dedicated (--profile unique-org-dedicated)"]
+        GK["stratum-apps-gatekeeper<br/>(X-Stratum-Upstream: app-overleaf)"]
+        AppsNet(("stratum_applications<br/>internal: true"))
+        AppUO["sharelatex-unique-org-dedicated<br/>(alias: app-overleaf)"]
+        GK -->|"L7 HTTP/WS :80"| AppsNet --> AppUO
+    end
+
+    subgraph AppPriv ["Private Workload Island: app_internal (internal: true, IPv6 off)"]
+        Mongo[("mongo:8.0 (rs0 + keyFile)<br/>read_only: true | cap_drop: ALL")]
+        Valkey[("valkey:8.1-alpine (ACL 999:1000)<br/>read_only: true | --aclfile")]
+        AppMO -->|"mongo:27017 / valkey:6379"| Mongo
+        AppMO --> Valkey
+        AppUO -->|"mongo:27017 / valkey:6379"| Mongo
+        AppUO --> Valkey
+    end
+
+    Outbound(("Optional stratum_outbound<br/>docker-compose.outbound.yml"))
+    AppMO -.->|"SMTP only if enabled"| Outbound
+    AppUO -.->|"SMTP only if enabled"| Outbound
 ```
+
+### Key Security & Operational Features
+
+- **Disabled Shell-Escape by Default (`CON-08`):** `ENABLE_SHELL_ESCAPE` defaults to `"false"` in `docker-compose.yml` and `.env.example`; `texmf.cnf` sets `shell_escape = 0`, removes `gnuplot` and `inkscape` from `shell_escape_commands`, and retains ImageMagick `PDF/EPS/PS/XPS` coder restrictions (`rights="none"`).
+- **Zero Public Ports (`0.0.0.0` / `::` Prohibited):** Production profiles publish zero host ports. Only `--profile standalone` binds strictly to `127.0.0.1:${APP_LOCAL_PORT:-8080}:80` (ADR-0007).
+- **Hardened MongoDB 8.0 (`rs0`) & Valkey 8.1 (`ACL`):** In `*-dedicated` and `standalone`, `mongo:8.0` runs with `--replSet rs0 --keyFile /data/configdb/mongo-keyfile`, `read_only: true`, `cap_drop: [ALL]` + minimal entrypoint caps, and `no-new-privileges:true`; `mongo-init` runs with `HOME=/tmp`, `read_only: true`, `cap_drop: [ALL]` and provisions the scoped `readWrite` app user via `stdin`; `valkey/valkey:8.1-alpine` (BSD-3-Clause, ADR-0005) runs as `999:1000`, `read_only: true`, `--aclfile /tmp/users.acl` (`0600`) disabling `ACL`, `CONFIG`, `MODULE`, `DEBUG`, `SHUTDOWN`, `SAVE`, `BGSAVE`, `BGREWRITEAOF`, `REPLICAOF`, `SLAVEOF`, and healthchecks via `REDISCLI_AUTH`.
+- **Strict Build Context (`.dockerignore`):** Excludes `.env`, `.env.*`, `.git`, `data/`, `AUDITORIA.md`, and `*.log` from `docker build`.
+- **Volatile Compilation RAM & Zombie Reaping:** `init: true` reaps orphaned LaTeX subprocesses (`pdflatex`, `biber`), while `/tmp` mounts `2048m` in `tmpfs` (`nosuid,nodev,exec`).
 
 ---
 
-## 3. Prerequisites
+## 3. Prerequisites & Valkey Migration Notice
 
-Before deploying this workload, the following components and dependencies must be satisfied:
+### 3.1 Upward Dependencies
+- **For `multi-org` / `multi-org-dedicated`:** **[stratum-core](https://github.com/sandra-puerto/stratum-core)** (`init-core-networks.sh`, `stratum-firewall.sh`, `dmz/`, `database/` for `multi-org`) and **[stratum-org](https://github.com/sandra-puerto/stratum-org)** (`--profile multi-org --profile cache --profile tunnel`).
+- **For `unique-org-dedicated`:** **[stratum-core](https://github.com/sandra-puerto/stratum-core)** (`dmz/` + `gateway/ --profile unique-org` creating `stratum_applications`).
+- **For `standalone`:** Docker Engine `24.0+` and Docker Compose `v2.20+` only.
 
-### 3.1 Strict Upward-Only Dependencies (Tier 3 Workload Model)
+### 3.2 Mandatory Queue Drain Notice (Redis -> Valkey 8.1)
+> [!WARNING]
+> **Drain Active Sessions & Ephemeral State Before Migrating from Legacy Redis to Valkey 8.1:**  
+> Stratum operates the in-memory broker without disk persistence (`--save "" --appendonly no`, ADR-0005). When upgrading an existing deployment from a legacy `redis` container to `valkey` (`valkey/valkey:8.1-alpine`), drain active jobs/sessions cleanly before stopping Redis and starting Valkey.  
+> *(Nominative Notice: `OVERLEAF_REDIS_*`, `REDISCLI_AUTH`, and network alias `redis` are retained strictly as nominative references for RESP2/RESP3 wire-protocol compatibility with Valkey.)*
 
-In accordance with Stratum's **Upward-Only Dependency Model**, this Tier 3 Consumer Workload depends strictly UPWARD on the lower architectural tiers:
-
-1. **[Stratum-Core](https://github.com/sandra-puerto/stratum-core)**  
-   The foundational infrastructure layer. Must be running with its centralized persistence tier (MongoDB replica set `rs0` on port 27017) and the shared platform DMZ (`stratum_dmz`).
-   
-2. **[Stratum-Org](https://github.com/sandra-puerto/stratum-org)**  
-   The Organization Island gateway for the tenant. Must be deployed to provision the private tenant bridge network (`stratum_${TENANT_ORG}_internal`), route inbound HTTPS/WebSocket traffic from the platform gateway, and proxy outbound Layer 4 database connections to `stratum-core`.
-
-3. **[Stratum-CLI](https://github.com/sandra-puerto/stratum-cli)**  
-   The administrative orchestration tool used to:
-   - Provision the isolated tenant MongoDB database: `stratum db create <tenant_slug> overleaf --engine mongo`
-   - Generate high-entropy cryptographic secrets: `stratum secret generate -l 32`
-   - Register the ingress route in the organization boundary router: `stratum route add <tenant_slug> overleaf --domain latex.<tenant_domain>.com --target overleaf:80 --websocket --max-body 250M`
-
-### 3.2 Host & System Requirements
+### 3.3 Host System Requirements
 
 | Requirement | Minimum | Recommended | Notes |
 |---|---|---|---|
-| **Operating System** | Linux (x86_64 or arm64) | Ubuntu 22.04 LTS / Debian 12 | Kernel with overlay2 and tmpfs support |
-| **Docker Engine** | 24.0+ | Latest stable | Must support Compose V2 specification |
-| **Docker Compose** | v2.20+ | Latest stable | Compose plugin (`docker compose`) |
-| **Host Memory (RAM)** | 4 GB | 6–8 GB | 1 GB reserved for compilation RAM disk (`tmpfs`), 2 GB Node.js V8 heap |
-| **Host Disk Space** | 15 GB free | 25 GB free | TeX Live `scheme-full` image size is ~11–13 GB uncompressed |
+| **Operating System** | Linux (`x86_64` / `arm64`) | Ubuntu 22.04+ / Debian 12+ | Network namespaces + `tmpfs` + `DOCKER-USER` |
+| **Docker Engine / Compose** | `24.0+` / `v2.20+` | Latest stable | Explicit `--profile` support |
+| **RAM** | 4 GB | 8 GB+ | `2048m` `tmpfs` `/tmp` + `2048 MB` Node V8 heap + MongoDB/Valkey |
+| **Disk Space** | 18 GB free | 30 GB+ SSD/NVMe | TeX Live `scheme-full` image is ~11–13 GB |
 
 ---
 
-## 4. Configuration
-
-All configuration is driven by standard environment variables defined in `.env`.
-
-### 4.1 Environment Variables Reference
+## 4. Uniform Environment Contract (`.env.example`)
 
 | Variable | Required | Default | Description |
 |---|:---:|---|---|
-| `TENANT_ORG` | **Yes** | `tenant-slug` | Alphanumeric slug identifying the tenant organization (e.g., `acme`) |
-| `TENANT_NETWORK` | No | `stratum_${TENANT_ORG}_internal` | Name of the pre-provisioned tenant bridge network |
-| `OVERLEAF_DATA_DIR` | No | `../containered/overleaf` | Sovereign host storage path outside the repo (resolves to `/opt/${TENANT_ORG}/containered/overleaf`) |
-| `OVERLEAF_APP_NAME` | No | `Stratum Collaborative LaTeX Studio` | Application name displayed in the UI navigation bar |
-| `OVERLEAF_SITE_URL` | **Yes** | — | Fully qualified domain URL (e.g., `https://latex.acme.com`) |
-| `OVERLEAF_NAV_TITLE` | No | `LaTeX Studio` | Short title shown in the web browser navigation header |
-| `MONGO_APP_USER` | **Yes** | `${TENANT_ORG}` | Scoped MongoDB username provisioned via `stratum-cli` |
-| `MONGO_APP_PASSWORD` | **Yes** | — | Scoped MongoDB password |
-| `MONGO_DB_NAME` | No | `${TENANT_ORG}_overleaf` | Scoped MongoDB database name |
-| `MONGO_HOST` | No | `stratum-database-nginx` | Boundary hostname resolving to the organization egress proxy |
-| `MONGO_PORT` | No | `27017` | Port of the MongoDB stream proxy |
-| `MONGO_REPLICA_SET` | No | `rs0` | MongoDB Replica Set identifier |
-| `REDIS_PASSWORD` | **Yes** | — | Strong password for the sovereign in-memory Redis instance |
-| `OVERLEAF_SESSION_SECRET` | **Yes** | — | 32-byte cryptographic secret for signing user session cookies |
-| `OVERLEAF_INVITE_TOKEN_SECRET` | **Yes** | — | 32-byte cryptographic secret for project invitation tokens |
-| `OVERLEAF_DISABLE_PASSWORD_RESET` | No | `true` | When `true`, intercepts `/user/password/reset` with a redirect to `/login` to prevent user enumeration attacks |
-| `LOG_LEVEL` | No | `warn` | Logging verbosity ceiling (`fatal`, `error`, `warn`, `info`, `debug`) |
-| `OVERLEAF_MAX_OLD_SPACE_SIZE` | No | `2048` | Node.js V8 engine memory heap limit in MB |
-| `OVERLEAF_EMAIL_FROM_ADDRESS` | No | *(empty)* | Outbound email sender address (enables SMTP when configured) |
-| `OVERLEAF_EMAIL_SMTP_HOST` | No | *(empty)* | Outbound SMTP relay hostname |
-| `OVERLEAF_EMAIL_SMTP_PORT` | No | `587` | Outbound SMTP relay port (`587` STARTTLS, `465` SSL/TLS) |
-| `OVERLEAF_EMAIL_SMTP_USER` | No | *(empty)* | SMTP relay authentication username |
-| `OVERLEAF_EMAIL_SMTP_PASS` | No | *(empty)* | SMTP relay authentication password |
-| `OVERLEAF_EMAIL_SMTP_SECURE` | No | `false` | Set to `true` for implicit TLS (port 465), `false` for STARTTLS (587) |
-| `OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH`| No | `true` | Enforce strict TLS certificate verification for SMTP relay |
-| `OVERLEAF_CPU_LIMIT` | No | `2.0` | Maximum CPU cores allocated to Overleaf compiler processes |
-| `OVERLEAF_MEM_LIMIT` | No | `4G` | Hard memory ceiling for the Overleaf application container |
-| `OVERLEAF_MEM_RESERVATION` | No | `1G` | Guaranteed memory reservation |
-| `TZ` | No | `America/Bogota` | Timezone for compiler logs and timestamps |
+| `APP_PROJECT` | Yes | `overleaf` | Generates `app-${APP_PROJECT}` alias on `stratum_applications` |
+| `TENANT_ORG` | Yes | `tenant` | Organization slug (`stratum_${TENANT_ORG}_internal`, `app_internal`) |
+| `APP_LOCAL_PORT` | Dev only | `8080` | Loopback port bound strictly on `127.0.0.1` under `--profile standalone` |
+| `DB_HOST` / `MONGO_HOST` | Yes | `stratum-database-nginx` | Used in `multi-org`; `*-dedicated` & `standalone` force private `mongo:27017` |
+| `DB_NAME` / `MONGO_DB_NAME` | Yes | `tenant_overleaf` | Scoped Overleaf database name (`<org>_overleaf`) |
+| `DB_USER` / `MONGO_APP_USER` | Yes | `tenant_overleaf` | Scoped `readWrite` MongoDB username |
+| `DB_PASSWORD` / `MONGO_APP_PASSWORD` | **Yes** | *(sample)* | Scoped MongoDB user password (percent-encoded safely at boot) |
+| `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | Dedicated | `stratum_admin` | Root bootstrap credentials for `mongo` / `mongo-init` in `*-dedicated` / `standalone` |
+| `CACHE_HOST` / `CACHE_PORT` | Yes | `valkey` / `6379` | RESP broker (`valkey` in `stratum-org` or `app_internal`) |
+| `CACHE_PASSWORD` | **Yes** | *(sample)* | Valkey 8.1 ACL password (`VALKEY_PASSWORD` / `REDIS_PASSWORD` fallback supported) |
+| `SHARELATEX_VERSION` | Yes | `5.5.0` | Pinned upstream `sharelatex/sharelatex` tag (no `:latest`) |
+| `OVERLEAF_IMAGE` / `OVERLEAF_IMAGE_TAG` | Yes | `stratum-overleaf` / `3.2.0` | Built workload image name and tag |
+| `MONGO_IMAGE` / `MONGO_VERSION` | Yes | `mongo` / `8.0` | Pinned MongoDB image |
+| `STRATUM_CACHE_IMAGE` / `STRATUM_CACHE_VERSION` | Yes | `valkey/valkey` / `8.1-alpine` | Pinned Valkey image (BSD-3-Clause) |
+| `OVERLEAF_SITE_URL` | **Yes** | `https://latex.example.com` | Public HTTPS URL (`http://127.0.0.1:8080` for `standalone`) |
+| `OVERLEAF_SESSION_SECRET` | **Yes** | *(sample)* | 32-byte HMAC session cookie secret (`stratum secret -l 32`) |
+| `OVERLEAF_INVITE_TOKEN_SECRET` | **Yes** | *(sample)* | 32-byte invite token secret (`stratum secret -l 32`) |
+| `ENABLE_SHELL_ESCAPE` | No | `false` | **`CON-08`:** Keep `false`; setting `true` introduces LaTeX shell-escape risk |
+| `OVERLEAF_DISABLE_PASSWORD_RESET` | No | `true` | Redirects `/user/password/reset` -> `/login` (`302`) to prevent enumeration |
 
 ---
 
-## 5. Deployment Guide
+## 5. Deployment Quickstart
 
-### Step 1: Clone Repository & Create Environment File
-
+### Step 1: Configure `.env`
 ```bash
-git clone https://github.com/sandra-puerto/overleaf-stratum.git
-cd overleaf-stratum
-cp .env.example .env
-chmod 600 .env
+cp .env.example .env && chmod 600 .env
+# Generate 32-byte secrets with stratum-cli:
+stratum secret -l 32 -n 4 -q
+```
+If using `multi-org`, provision the central MongoDB database/user first:
+```bash
+stratum db create <org> overleaf -e mongo
 ```
 
-### Step 2: Configure Environment Variables
-
-Edit `.env` with your tenant-specific values. You can generate cryptographically secure secrets using `stratum-cli` or `openssl`:
-
+### Step 2: Build Image & Validate Compose
 ```bash
-# Generate 32-byte hexadecimal secrets
-openssl rand -hex 32 # Use for OVERLEAF_SESSION_SECRET
-openssl rand -hex 32 # Use for OVERLEAF_INVITE_TOKEN_SECRET
-openssl rand -hex 24 # Use for REDIS_PASSWORD
+docker compose --env-file .env --profile unique-org-dedicated config --quiet
+docker compose --env-file .env --profile unique-org-dedicated build
+```
+*(Building TeX Live `scheme-full` downloads 4,500+ CTAN packages and takes 25–45 minutes on first build.)*
+
+### Step 3: Launch Exactly One Scenario Profile
+```bash
+# A. Mono-Org (Required/Recommended):
+docker compose --profile unique-org-dedicated up -d
+stratum route unique-org overleaf --port 80 --domain latex.example.com --check
+
+# B. Multi-Org Dedicated (Recommended for Multi-Org):
+docker compose --profile multi-org-dedicated up -d
+stratum route add <org> overleaf --domain latex.example.com --target overleaf:80 --max-body 250M
+
+# C. Multi-Org Standard (shared core Mongo + org Valkey):
+docker compose --profile multi-org up -d
+
+# D. Local Standalone Development (127.0.0.1:8080 only):
+docker compose --profile standalone up -d
+
+# Optional External SMTP Relay (production profiles only):
+docker compose -f docker-compose.yml -f docker-compose.outbound.yml --profile unique-org-dedicated up -d
 ```
 
-Ensure `MONGO_APP_USER`, `MONGO_APP_PASSWORD`, and `MONGO_DB_NAME` match the credentials generated during tenant onboarding in `stratum-core`.
-
-### Step 3: Build the Ultra-Full Image
-
-The image compiles TeX Live `scheme-full` along with Python Pygments and graphics tools. Run the build:
-
+### Step 4: Create Admin User & Verify Isolation
 ```bash
-docker compose build
-```
+# Create initial admin (replace container name per active profile):
+docker exec -it stratum-app-overleaf /bin/bash -c \
+  "cd /overleaf/services/web && bin/grunt user:create-admin --email=admin@example.com"
 
-> **Note:** Building the full TeX Live distribution downloads ~4,500 packages and typically takes 25–45 minutes depending on CPU and network speed. Subsequent startups use the cached local image.
-
-### Step 4: Launch the Services
-
-```bash
-docker compose up -d
-```
-
-### Step 5: Verify Service Health
-
-Check that both containers start and pass their health checks:
-
-```bash
-docker compose ps
-```
-
-Expected output:
-```text
-NAME                                     STATUS                    PORTS
-stratum-app-<tenant>-overleaf            Up (healthy)              80/tcp
-stratum-app-<tenant>-overleaf-redis      Up (healthy)              6379/tcp
-```
-
-Inspect the logs if needed:
-```bash
-docker compose logs sharelatex --tail 50 -f
+# Audit isolation with stratum-cli:
+stratum doctor --live-probes
 ```
 
 ---
 
-## 6. Administration & Operations
+## 6. Shared Responsibility & Residual Risks
 
-### 6.1 Creating the First Administrator Account
-
-When SMTP is not configured or `OVERLEAF_DISABLE_PASSWORD_RESET=true` is enabled, the initial administrator account is created directly via the container CLI:
-
-```bash
-docker exec -it stratum-app-${TENANT_ORG}-overleaf /bin/bash -c \
-  "cd /overleaf/services/web && bin/grunt user:create-admin --email=admin@yourdomain.com"
-```
-
-The command generates a one-time activation URL:
-```text
-Admin user created.
-Please visit the following URL to set a password:
-https://latex.yourdomain.com/user/activate?token=...
-```
-
-Open this link in your browser to complete account creation and set your master administrator password.
-
-### 6.2 Managing User Registrations
-
-- **Self-Registration:** Controlled via `OVERLEAF_ALLOW_PUBLIC_ACCESS`. In production, this is set to `false` by default to ensure only invited researchers and engineers can access the studio.
-- **Inviting Users:** Administrators can send project invites from the Overleaf UI or invite team members to the instance.
-
-### 6.3 Backup, Persistence & Data Extraction
-
-All persistent document source code, project uploads, and Git revision trees are saved outside the application code repository into the tenant's centralized storage directory:
-- Host path: `/opt/${TENANT_ORG}/containered/overleaf` (configured via `OVERLEAF_DATA_DIR=../containered/overleaf` in `.env`)
-- Container target: `/var/lib/overleaf`
-
-This architectural separation keeps the git repository lightweight while grouping the persistence of all tenant services together:
-```text
-/opt/SGPT/                          <-- Tenant Island root
-├── overleaf-stratum/               <-- Application source code & orchestration
-│   ├── .env
-│   └── docker-compose.yml
-├── other-workloads/                <-- (e.g., laravel-stratum)
-└── containered/                    <-- Centralized persistent volumes
-    ├── overleaf/                   <-- Overleaf documents and git revision packs
-    └── other-services/             <-- Shared tenant storage pool
-```
-
-#### Instant Inspection & Audit
-Inspect raw project directories, revision packs, and uploads directly from the host filesystem without entering containers:
-```bash
-ls -lh /opt/SGPT/containered/overleaf/data/
-```
-
-#### Direct Host Extraction & Backups
-Create hot or offline archive snapshots directly on the host:
-```bash
-# Snapshot Overleaf persistent documents:
-tar -czf /opt/SGPT/backups/overleaf_data_$(date +%Y%m%d_%H%M%S).tar.gz -C /opt/SGPT/containered/overleaf .
-
-# Snapshot all tenant services in one unified archive:
-tar -czf /opt/SGPT/backups/all_containered_$(date +%Y%m%d_%H%M%S).tar.gz -C /opt/SGPT/containered .
-```
-
-Database backups for MongoDB are managed via `stratum-cli`:
-```bash
-stratum db backup ${TENANT_ORG} overleaf --engine mongo
-```
+- **Network Namespace Boundary:** Stratum enforces isolation between organizations (`stratum-org`), between `cloudflared` and applications, and inside private `app_internal` (`internal: true`) networks using Linux kernel network namespaces and `DOCKER-USER`.
+- **Shared Segment (`multi-org` standard):** In standard `multi-org` (without `-dedicated`), workloads within the same organization share `stratum_${TENANT_ORG}_internal`. **The deploying operator assumes shared responsibility for intra-organization lateral risk** and should deploy Overleaf using **`multi-org-dedicated`** or **`unique-org-dedicated`** so its MongoDB and Valkey stay confined inside `app_internal`.
+- **LaTeX Compiler Surface (`ENABLE_SHELL_ESCAPE`):** Setting `ENABLE_SHELL_ESCAPE=true` lets project authors run whitelisted external tools (`shell_escape_commands`). Only enable this for trusted users, and never treat container sandboxing as immunity against unknown LaTeX/Ghostscript vulnerabilities.
+- **Standalone Mode (`127.0.0.1`):** Never override `127.0.0.1` with `0.0.0.0` or run `--profile standalone` alongside production Stratum stacks.
 
 ---
 
-## 7. Security & Hardening Highlights
+## 7. Author & Ownership
 
-1. **Isolated Internal Network:** Neither `sharelatex` nor `redis` binds to host ports (`0.0.0.0` or `127.0.0.1`). Traffic can only enter via the dual-homed Organization Boundary Router.
-2. **Volatile RAM Compilation & CIS Mount Hardening:** Compilation occurs within an in-memory `tmpfs` RAM disk mounted at `/tmp` hardened with `nosuid,nodev,exec`, and `/var/run` mounted with `nosuid,nodev,noexec` per CIS Docker Benchmark 5.1.
-3. **Privilege Reduction:** Runs with `no-new-privileges: true` and drops all Linux capabilities (`cap_drop: ALL`), whitelisting only minimal requirements (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`, `NET_BIND_SERVICE`).
-4. **TeX Engine Sandboxing & Restricted Shell Escape:** TeX Live runs with `openout_any = p` (paranoid path traversal lock) and `shell_escape = p` (partial/restricted whitelist), allowing only approved conversion tools (`pygmentize` for `minted`, `gnuplot`, `inkscape`, `bibtex`) while blocking arbitrary shell command execution.
-5. **Password Reset Enumeration Defense:** When `OVERLEAF_DISABLE_PASSWORD_RESET=true` is set, container-internal Nginx intercepts `/user/password/reset` across all trailing-slash variants with an immediate `302 Redirect` to `/login`, mitigating automated user enumeration attacks.
-6. **Sovereign Redis Hardening & OOM Protection:** Local Redis instance runs with `--maxmemory 200mb`, `--maxmemory-policy allkeys-lru`, and disables high-risk administrative commands (`CONFIG`, `MODULE`, `DEBUG`, `SHUTDOWN`).
-7. **TeX Capacity Scaling:** Custom `texmf.cnf` parameters (`main_memory = 12000000`, `extra_mem_bot = 12000000`, etc.) allow compilation of large academic dissertations and TikZ diagrams without buffer panics.
-
----
-
-## 8. Author & Ownership
-
-* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres / Isora Cloud Group
-* **Engineering & Synthesis:** AI-Augmented Engineering (Google Gemini, DeepSeek, Claude)
+* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres (SGPT)
+* **Commercial Brand & Distributor:** Isora Cloud Group
+* **AI Implementation & Engineering:**
+  * **Google Antigravity AI:** Lead agentic architecture, v3.0.0 scenario isolation, Valkey 8.1 ACL migration & security hardening.
+  * **DeepSeek:** Initial v1 foundational synthesis.
 * **Websites:** [https://stratum.isora.com.co](https://stratum.isora.com.co) · [https://sandrapuerto.com](https://sandrapuerto.com)
 * **General Inquiries:** [contact@isora.com.co](mailto:contact@isora.com.co)
 * **Security Operations:** [security@isora.com.co](mailto:security@isora.com.co)
@@ -289,26 +212,9 @@ stratum db backup ${TENANT_ORG} overleaf --engine mongo
 
 ---
 
-## 9. License
+## 8. License & Legal Notices
 
-This orchestration harness and configuration suite is licensed under the **Apache License, Version 2.0 (Apache-2.0)**. See the [LICENSE](LICENSE) file for details.  
-Upstream Overleaf Community Edition remains independently licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+This orchestration harness, Dockerfile, and documentation are licensed under the **Apache License, Version 2.0 (Apache-2.0)** — see [LICENSE](LICENSE).  
+Upstream third-party software (including **Overleaf Community Edition** under **AGPL-3.0** and **MongoDB Server** under **SSPL v1**) remains governed by its respective upstream licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for commercial deployment review flags (`[LEGAL-REVIEW-REQUIRED]`).
 
----
-
-## 10. Legal Disclaimer, Third-Party Safe Harbor & Trademarks
-
-> **IMPORTANT LEGAL NOTICE / AVISO LEGAL:**  
-> **No Guarantee of Outcome (Obligación de medio, no de resultado):**  
-> This orchestration wrapper, Dockerfile, and configuration suite are provided on an **"AS IS"** basis, without warranties of any kind, whether express, implied, statutory, or otherwise, including but not limited to the implied warranties of merchantability, fitness for a particular purpose, title, security, or non-infringement.
->
-> Hardening configurations (such as restricted shell escapes, capability drops, and isolated Docker bridge networks) reduce exposure to arbitrary macro execution and network attacks, but do **NOT** guarantee complete immunity against unknown TeX compiler vulnerabilities, zero-days, or container breakout techniques. Deploying operators remain exclusively responsible for inspecting compiled LaTeX documents, regulating user access, and maintaining host system security.
-
-### Upstream Software & Third-Party Safe Harbor
-
-* **Overleaf Community Edition (ShareLaTeX):** Stratum provides an infrastructure packaging and orchestration harness for Overleaf Community Edition. Stratum is not affiliated with, endorsed by, or certified by Digital Science or the official Overleaf team. Overleaf Community Edition application code is independently licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
-* **TeX Live & CTAN Packages:** TeX Live and CTAN packages included in the container build are distributed under their respective free and open-source licenses (LPPL, GPL, BSD, etc.).
-
-### Trademarks & Nominative Fair Use
-
-**Overleaf®** is a registered trademark of Digital Science / Overleaf. **Docker®**, **Redis®**, **MongoDB®**, **Nginx®**, and **Linux®** are registered trademarks of their respective holders. All trademarks are used purely for nominative reference and compatibility descriptions under fair use.
+> **No Guarantee of Outcome (Obligación de medio, no de resultado):** Provided **"AS IS"** without warranties of any kind. Operators remain solely responsible for host security, user access governance, and legal compliance review.
