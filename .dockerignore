@@ -1,0 +1,33 @@
+# ============================================================================
+# STRATUM-OVERLEAF — Docker Build Context Exclusions
+# Repository: stratum-overleaf (overleaf-stratum)
+# Isolation by design, not by discipline.
+# ============================================================================
+
+# Secrets and local environment files (NEVER send to Docker daemon context)
+.env
+.env.*
+
+# Version control & CI metadata
+.git
+.gitignore
+.gitattributes
+.github
+
+# Local audit reports, backups, runtime data & temporary artifacts
+AUDITORIA.md
+data/
+backups/
+tmp/
+*.log
+*.secret
+*.key
+*.pem
+*.tar.gz
+*.aux
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+.DS_Store
+Thumbs.db
