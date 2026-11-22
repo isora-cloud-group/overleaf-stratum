@@ -1,0 +1,14 @@
+# Normalize line endings across Windows/Linux hosts so scripts, Dockerfiles, and Compose files never get CRLF
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.conf text eol=lf
+*.template text eol=lf
+*.md text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.env* text eol=lf
+.cursorrules text eol=lf
+LICENSE text eol=lf

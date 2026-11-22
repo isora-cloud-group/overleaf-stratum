@@ -1,289 +1,228 @@
 # Manual de Operación y Despliegue Paso a Paso — Stratum-Overleaf
-### Stratum Sovereign Multi-Tenant Architecture — Isolation-by-Design Tooling Suite
+### Stratum Sovereign Multi-Tenant Architecture (`v3.0.0`) — Isolation-by-Design Tooling Suite
 
 > **«Aislamiento por diseño, no por disciplina»**  
-> *(“Isolation by design, not by discipline”)*
->
-> *Stratum es una arquitectura de referencia y un conjunto de herramientas para operar múltiples organizaciones (inquilinos) sobre una misma infraestructura, con aislamiento de red por organización y un plano de control administrativo en línea de comandos. Está diseñada para reducir la dependencia de la disciplina operativa en el aislamiento entre inquilinos, y no constituye garantía de resultado.*
+> *(“Isolation by design, not by discipline”)*  
+>  
+> *Stratum es una arquitectura de referencia y un conjunto de herramientas para operar aplicaciones aisladas mediante **namespaces de red del kernel Linux (`internal: true`) y reglas `DOCKER-USER`**, reduciendo la dependencia de la disciplina operativa. No constituye garantía de resultado.*
 
-**Componente:** Estudio Colaborativo LaTeX (Overleaf Community Edition — TeX Live Scheme-Full — Tier 3)  
-**Versión:** 3.1.0  
-**Licencia:** Apache License, Version 2.0 (Apache-2.0)  
-**Titularidad:** Sandra Gabriela Puerto Torres / Isora Cloud Group  
-**Contacto y Soporte:** `contact@isora.com.co` | [https://sandrapuerto.com](https://sandrapuerto.com)
+**Componente:** Estudio Colaborativo LaTeX (Overleaf CE `5.5.0` — TeX Live `scheme-full` — Tier 3)  
+**Versión:** `3.2.0` *(Alineado con Stratum Core `v3.0.0`)*  
+**Licencia:** Apache License, Version 2.0 (`Apache-2.0`)  
+**Titularidad y Arquitectura:** Sandra Gabriela Puerto Torres (SGPT) / Isora Cloud Group  
+**Ingeniería IA:** Google Antigravity AI · DeepSeek  
+**Avisos de Terceros:** [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) *(incluye avisos **AGPL-3.0** y **SSPL v1** para revisión legal)*  
+**Contacto y Soporte:** `contact@isora.com.co` | [https://stratum.isora.com.co](https://stratum.isora.com.co) | [https://sandrapuerto.com](https://sandrapuerto.com)
 
 ---
 
 ## 📋 Tabla de Contenidos
-1. [Introducción y Arquitectura](#1-introducción-y-arquitectura)
-2. [Requisitos Previos de Infraestructura](#2-requisitos-previos-de-infraestructura)
-3. [Paso 1: Aprovisionar Base de Datos MongoDB con Stratum-CLI](#3-paso-1-aprovisionar-base-de-datos-mongodb-con-stratum-cli)
-4. [Paso 2: Configuración del Archivo .env](#4-paso-2-configuración-del-archivo-env)
-5. [Paso 3: Construcción de la Imagen con TeX Live Scheme-Full](#5-paso-3-construcción-de-la-imagen-con-tex-live-scheme-full)
-6. [Paso 4: Despliegue y Puesta en Marcha](#6-paso-4-despliegue-y-puesta-en-marcha)
-7. [Paso 5: Creación del Primer Usuario Administrador (/launchpad)](#7-paso-5-creación-del-primer-usuario-administrador-launchpad)
-8. [Paso 6: Publicación de la Ruta L7 y Habilitación de WebSockets](#8-paso-6-publicación-de-la-ruta-l7-y-habilitación-de-websockets)
-9. [Paso 7: Verificación del Compilador LaTeX](#9-paso-7-verificación-del-compilador-latex)
-10. [Mantenimiento, Respaldos y Secretos](#10-mantenimiento-respaldos-y-secretos)
-11. [Resolución de Problemas Frecuentes (Troubleshooting)](#11-resolución-de-problemas-frecuentes-troubleshooting)
+1. [Matriz Honesta de 4 Escenarios y Arquitectura](#1-matriz-honesta-de-4-escenarios-y-arquitectura)
+2. [Requisitos Previos y Aviso de Migración a Valkey 8.1](#2-requisitos-previos-y-aviso-de-migración-a-valkey-81)
+3. [Paso 1: Aprovisionar Base de Datos y Secretos con Stratum-CLI](#3-paso-1-aprovisionar-base-de-datos-y-secretos-con-stratum-cli)
+4. [Paso 2: Configuración del Archivo `.env`](#4-paso-2-configuración-del-archivo-env)
+5. [Paso 3: Construcción de la Imagen Endurecida (TeX Live Scheme-Full)](#5-paso-3-construcción-de-la-imagen-endurecida-tex-live-scheme-full)
+6. [Paso 4: Despliegue por Escenario (4 Perfiles + Outbound Opcional)](#6-paso-4-despliegue-por-escenario-4-perfiles--outbound-opcional)
+7. [Paso 5: Creación del Primer Administrador (`/launchpad` / CLI)](#7-paso-5-creación-del-primer-administrador-launchpad--cli)
+8. [Paso 6: Publicación de Ruta L7 (`multi-org*` vs `unique-org-dedicated`)](#8-paso-6-publicación-de-ruta-l7-multi-org-vs-unique-org-dedicated)
+9. [Paso 7: Verificación del Compilador y Auditoría (`stratum doctor`)](#9-paso-7-verificación-del-compilador-y-auditoría-stratum-doctor)
+10. [Respaldos, Responsabilidad Compartida y Troubleshooting](#10-respaldos-responsabilidad-compartida-y-troubleshooting)
 
 ---
 
-## 1. Introducción y Arquitectura
+## 1. Matriz Honesta de 4 Escenarios y Arquitectura
 
-`stratum-overleaf` despliega una instancia soberana y completamente aislada de **Overleaf Community Edition** equipada con **TeX Live 2026 Scheme-Full** (soporte total para compilar documentos científicos, libros, presentaciones Beamer y diagramas TikZ sin dependencias faltantes).
+Todos los servicios en `docker-compose.yml` declaran `profiles:` explícitos (cero servicios sin perfil). Overleaf soporta **4 escenarios**:
 
+| Perfil (`--profile`) | Topología de Red | MongoDB `8.0` (`rs0`) | Valkey `8.1` (`ACL`) | Puertos Host | Recomendación |
+|---|---|---|---|---|---|
+| **`multi-org`** | `sharelatex` en `stratum_<org>_internal` | Central `stratum-core` (`stratum-database-nginx:27017`) | Valkey soberano de `stratum-org` | Ninguno | Soportado |
+| **`multi-org-dedicated`** | `sharelatex` dual (`stratum_<org>_internal` + `app_internal` `internal:true`) | Dedicado `mongo:27017` en `app_internal` | Dedicado `valkey:6379` en `app_internal` | Ninguno | **Recomendado en Multi-Org** |
+| **`unique-org-dedicated`** | `sharelatex` dual (`stratum_applications` alias `app-overleaf` + `app_internal` `internal:true`) | Dedicado `mongo:27017` en `app_internal` | Dedicado `valkey:6379` en `app_internal` | Ninguno | **Requerido y Recomendado en Mono-Org** |
+| **`standalone`** | Solo `app_internal` (`internal:true`), sin `stratum-core` ni `stratum-org` | Dedicado `mongo:27017` en `app_internal` | Dedicado `valkey:6379` en `app_internal` | `127.0.0.1:${APP_LOCAL_PORT:-8080}:80` | Solo Dev / Staging |
+
+> **¿Por qué NO existe perfil `unique-org` sin `-dedicated` para Overleaf?**  
+> Overleaf exige **MongoDB con Replica Set (`rs0`)** y **Valkey**. En modo mono-organización (`stratum-core/gateway --profile unique-org`) no existe una isla `stratum-org` con Valkey propio y, por la superficie de compilación LaTeX, Overleaf no debe compartir motores sin aislamiento en `app_internal`.
+
+> **Salida SMTP Opcional (`docker-compose.outbound.yml`):**  
+> Apagada por defecto. Si requiere enviar correos por SMTP externo en producción, combine `-f docker-compose.yml -f docker-compose.outbound.yml --profile <perfil-prod>` para adjuntar `stratum_outbound` **únicamente** al contenedor web `sharelatex-*` (nunca a `mongo`, `mongo-init` o `valkey`).
+
+---
+
+## 2. Requisitos Previos y Aviso de Migración a Valkey 8.1
+
+### 2.1 Infraestructura Previa
+1. **`multi-org` / `multi-org-dedicated`:** `stratum-core` (`init-core-networks.sh`, `stratum-firewall.sh`, `dmz/`, y `database/` para `multi-org`) y `stratum-org` (`--profile multi-org --profile cache --profile tunnel`).
+2. **`unique-org-dedicated`:** `stratum-core` (`dmz/` + `gateway/ --profile unique-org` que crea `stratum_applications`).
+3. **`standalone`:** Únicamente Docker Engine `24.0+` y Docker Compose `v2.20+`.
+
+### 2.2 Aviso Obligatorio de Drenaje de Colas (Migración Redis -> Valkey 8.1)
+> [!WARNING]
+> **Drene las Colas y Sesiones Activas Antes de Migrar desde Redis Legado hacia Valkey 8.1:**  
+> Stratum configura el bus en memoria de forma volátil (`--save "" --appendonly no`, ADR-0005). Antes de reemplazar un contenedor `redis` legado por `valkey` (`valkey/valkey:8.1-alpine`), detenga los editores/trabajos en curso y drene las colas pendientes antes de reiniciar con el nuevo perfil.  
+> *(Uso nominativo: `OVERLEAF_REDIS_*`, `REDISCLI_AUTH` y el alias `redis` se mantienen estrictamente de forma nominativa para compatibilidad de protocolo RESP2/RESP3 frente a la marca Redis®.)*
+
+---
+
+## 3. Paso 1: Aprovisionar Base de Datos y Secretos con Stratum-CLI
+
+En perfil **`multi-org`** (MongoDB central en `stratum-core`), cree la base y usuario con privilegio mínimo `<org>_overleaf`:
+```bash
+stratum db create <org> overleaf -e mongo
 ```
-                  [stratum-org Router (Nginx L7 con WebSockets)]
-                                         │
-  ┌──────────────────────────────────────┴──────────────────────────────────────┐
-  │ Red Interna Ciega: stratum_<org>_internal                                   │
-  │                                                                             │
-  │  ┌───────────────────────────────┐     ┌─────────────────────────────────┐  │
-  │  │ stratum-app-<org>-overleaf    │     │ Redis Soberano                  │  │
-  │  │ (ShareLaTeX + TeX Live Full)  │◄───►│ (Locks, WebSockets, Pub/Sub)    │  │
-  │  └──────────────┬────────────────┘     └─────────────────────────────────┘  │
-  │                 │                                                           │
-  │                 ▼ Conecta a: stratum-database-nginx:27017                   │
-  │  [Enrutado vía Split-Horizon hacia MongoDB rs0 en DMZ]                      │
-  └─────────────────────────────────────────────────────────────────────────────┘
+*(En `multi-org-dedicated`, `unique-org-dedicated` y `standalone`, el contenedor `mongo-init` inicializa `rs0` y crea automáticamente el usuario `DB_USER` en `DB_NAME` dentro de `app_internal`.)*
+
+Genere secretos criptográficos de al menos 32 bytes con `stratum-cli`:
+```bash
+stratum secret -l 32 -n 4 -q
 ```
 
-### Principios de Aislamiento
-* **Cero Puertos en el Host:** Overleaf no publica puertos en `0.0.0.0` ni `127.0.0.1`.
-* **Persistencia Documental Centralizada:** Los proyectos y documentos se almacenan en MongoDB a través del proxy L4 seguro de Stratum.
-* **Bus en Memoria Dedicado:** El servidor Redis local maneja los cursores concurrentes y la edición en tiempo real de forma estrictamente privada para la organización.
-* **Compilación Acelerada en Memoria (tmpfs):** El directorio de compilación intermedia `/tmp` reside en memoria RAM (tmpfs), lo que triplica la velocidad de compilación y evita el desgaste prematuro de unidades SSD.
-
 ---
 
-## 2. Requisitos Previos de Infraestructura
-
-Antes de desplegar Overleaf, verifique:
-
-1. **Stratum-Core en Ejecución:** El clúster MongoDB (réplica `rs0`) debe estar en estado `healthy`:
-   ```bash
-   docker ps --filter "name=stratum-database-mongodb" --format "{{.Names}}: {{.Status}}"
-   ```
-2. **Isla Organizacional Activa:** La red `stratum_${TENANT_ORG}_internal` debe estar creada:
-   ```bash
-   docker network ls --filter "name=stratum_sgpt_internal"
-   ```
-3. **Recursos de Servidor Recomendados:**
-   - Mínimo 4 GB de RAM (8 GB recomendados para compilaciones pesadas de TeX Live).
-   - 20 GB de espacio libre en disco para la imagen completa de TeX Live.
-
----
-
-## 3. Paso 1: Aprovisionar Base de Datos MongoDB con Stratum-CLI
-
-Ejecute en la terminal del host el comando de aprovisionamiento de Stratum-CLI:
+## 4. Paso 2: Configuración del Archivo `.env`
 
 ```bash
-stratum db create <TENANT_ORG> overleaf --engine mongo
+cp .env.example .env && chmod 600 .env
 ```
 
-**Ejemplo para la organización `sgpt`:**
-```bash
-stratum db create sgpt overleaf --engine mongo
-```
+### Variables Clave del Contrato Uniforme
 
-El CLI generará la base de datos `sgpt_overleaf`, el usuario `sgpt` con rol `readWrite` y emitirá la URI de conexión. **Copie esta URI para el siguiente paso.**
-
----
-
-## 4. Paso 2: Configuración del Archivo .env
-
-Cree el archivo `.env` a partir de la plantilla:
-
-```bash
-cp .env.example .env
-nano .env
-```
-
-### Variables Críticas de Producción
-
-| Variable | Descripción | Ejemplo |
+| Variable | Uso | Ejemplo |
 | :--- | :--- | :--- |
-| `TENANT_ORG` | Identificador único del inquilino | `sgpt` |
-| `OVERLEAF_SITE_URL` | URL pública donde residirá Overleaf | `https://latex.acme.example.com` |
-| `OVERLEAF_NAV_TITLE` | Título institucional en la barra de navegación | `Acme LaTeX Studio` |
-| `OVERLEAF_SESSION_SECRET` | Secreto maestro de cookies de sesión | *(Generar cadena aleatoria de 48+ chars)* |
-| `OVERLEAF_MONGO_URL` | Cadena de conexión hacia MongoDB | `mongodb://acme:<pass>@stratum-database-nginx:27017/acme_overleaf?authSource=acme_overleaf` |
-| `REDIS_PASSWORD` | Contraseña del Redis soberano local | *(Generar contraseña segura)* |
-| `OVERLEAF_ADMIN_EMAIL` | Correo del administrador inicial | `admin@acme.example.com` |
-
-> [!IMPORTANT]
-> Defina de forma fija `OVERLEAF_SESSION_SECRET` en su `.env`. Si no lo define, cada vez que reinicie o actualice el contenedor todos los usuarios conectados perderán su sesión y tendrán que volver a iniciarla.
-
----
-
-## 5. Paso 3: Construcción de la Imagen con TeX Live Scheme-Full
-
-La imagen personalizada incluye la colección completa de paquetes TeX Live 2026 instalada de forma desatendida. Para compilarla:
-
-```bash
-# Validar la sintaxis de docker compose
-docker compose config
-
-# Iniciar la construcción de la imagen (puede tomar 10-15 minutos según la velocidad de red)
-docker compose build sharelatex
-```
-
-Una vez finalizada la compilación, la imagen quedará registrada localmente como `overleaf-full:latest`.
+| `APP_PROJECT` | Alias `app-${APP_PROJECT}` en `stratum_applications` | `overleaf` |
+| `TENANT_ORG` | Identificador de organización (sin espacios) | `acme` |
+| `APP_LOCAL_PORT` | Puerto local **solo** para `--profile standalone` (`127.0.0.1`) | `8080` |
+| `DB_HOST` / `MONGO_HOST` | Host MongoDB en `multi-org` (`*-dedicated`/`standalone` usan `mongo`) | `stratum-database-nginx` |
+| `DB_NAME` / `MONGO_DB_NAME` | Nombre de base de datos aislada | `acme_overleaf` |
+| `DB_USER` / `MONGO_APP_USER` | Usuario `readWrite` en MongoDB | `acme_overleaf` |
+| `DB_PASSWORD` / `MONGO_APP_PASSWORD` | Contraseña del usuario de aplicación | *(Secreto >= 24 chars)* |
+| `MONGO_ROOT_PASSWORD` | Contraseña root de `mongo:8.0` en `*-dedicated` y `standalone` | *(Secreto >= 24 chars)* |
+| `CACHE_HOST` / `CACHE_PASSWORD` | Host (`valkey`) y contraseña ACL de Valkey 8.1 | `valkey` / *(Secreto)* |
+| `OVERLEAF_SITE_URL` | URL externa HTTPS (o `http://127.0.0.1:8080` en `standalone`) | `https://latex.example.com` |
+| `OVERLEAF_SESSION_SECRET` | Secreto de firma de cookies de sesión (32+ bytes) | *(Secreto de `stratum secret`)* |
+| `OVERLEAF_INVITE_TOKEN_SECRET` | Secreto de tokens de invitación (32+ bytes) | *(Secreto de `stratum secret`)* |
+| `ENABLE_SHELL_ESCAPE` | Hardening `CON-08`: **mantener en `false` por defecto** | `false` |
+| `COMPILE_TIMEOUT` | Límite de tiempo de compilación LaTeX (segundos) | `240` |
+| `OVERLEAF_DATA_DIR` | Almacenamiento persistente en host fuera del repo Git | `../containered/overleaf` |
 
 ---
 
-## 6. Paso 4: Despliegue y Puesta en Marcha
-
-### Modo A: Producción Soberana en Stratum (Recomendado)
-En producción, Overleaf se conecta automáticamente al Redis soberano de `stratum-org` y al MongoDB del Core mediante el proxy L4:
+## 5. Paso 3: Construcción de la Imagen Endurecida (TeX Live Scheme-Full)
 
 ```bash
-# Iniciar Overleaf conectado a la isla organizacional y al core
-docker compose up -d
+# Validar sin cargar .env real (o usando .env ya configurado):
+docker compose --env-file .env.example --profile unique-org-dedicated config --quiet
+
+# Construir imagen fijada sobre sharelatex/sharelatex:5.5.0:
+docker compose --profile unique-org-dedicated build
 ```
+*(La imagen resultante queda etiquetada como `stratum-overleaf:3.2.0`. Incluye `.dockerignore` estricto que bloquea `.env`, `.env.*`, `.git`, `data/`, `AUDITORIA.md` y `*.log` del contexto Docker. `Dockerfile` mantiene `shell_escape = 0`, sin `gnuplot`, sin `inkscape` en `shell_escape_commands` y sin relajar ImageMagick `PS/EPS/XPS`.)*
 
-### Modo B: Staging / Pruebas Locales Autónomas (`--profile standalone`)
-Si un desarrollador desea probar Overleaf en su máquina local sin tener levantado `stratum-core` ni `stratum-org`:
-1. Descomente la sección `ports:` en `docker-compose.yml` (`- "8080:80"`).
-2. Ejecute con el perfil `standalone` (este modo levanta automáticamente un MongoDB con Replica Set `rs0` y un Redis local dedicado):
+---
+
+## 6. Paso 4: Despliegue por Escenario (4 Perfiles + Outbound Opcional)
+
+Seleccione **exactamente un** perfil según su arquitectura:
+
 ```bash
+# Opción 1 (Recomendada en Mono-Org): unique-org-dedicated
+docker compose --profile unique-org-dedicated up -d
+
+# Opción 2 (Recomendada en Multi-Org): multi-org-dedicated
+docker compose --profile multi-org-dedicated up -d
+
+# Opción 3 (Multi-Org estándar con Mongo central + Valkey de stratum-org):
+docker compose --profile multi-org up -d
+
+# Opción 4 (Solo desarrollo local, enlazado estrictamente a 127.0.0.1):
 docker compose --profile standalone up -d
+
+# Opcional: habilitar salida SMTP externa en producción (requiere init-core-networks.sh --with-outbound):
+docker compose -f docker-compose.yml -f docker-compose.outbound.yml --profile unique-org-dedicated up -d
 ```
 
-### Verificación de Estado
+Verifique el estado de los contenedores:
 ```bash
-docker compose ps
+docker compose --profile unique-org-dedicated ps
 ```
-
-Debe confirmar que los contenedores se encuentran en ejecución:
-* En Producción: `stratum-app-<org>-overleaf` (Estado `Up`)
-* En Modo Standalone: `stratum-app-<org>-overleaf`, `...-redis`, `...-mongo-standalone`, `...-mongo-init`
-
-Para monitorear el arranque inicial de Overleaf (toma ~30 segundos mientras sincroniza la base de datos):
-```bash
-docker compose logs -f sharelatex
-```
-Espere hasta observar el mensaje de inicialización completada (`Overleaf Community Edition started on port 80`).
+En perfiles `*-dedicated` y `standalone`, observará `sharelatex-*`, `...-mongo` (`healthy`), `...-mongo-init` (`Exited (0)`) y `...-valkey` (`healthy`).
 
 ---
 
-## 7. Paso 5: Creación del Primer Usuario Administrador (/launchpad)
+## 7. Paso 5: Creación del Primer Administrador (`/launchpad` / CLI)
 
-Overleaf CE cuenta con una ruta especial de inicialización única para crear la cuenta de superusuario:
-
-1. Visite la URL de su instancia con la ruta `/launchpad`:
-   ```
-   https://latex.<org>.example.com/launchpad
-   ```
-2. Ingrese el correo electrónico del administrador (definido en `OVERLEAF_ADMIN_EMAIL`) y elija una contraseña segura.
-3. Al completar el formulario, la ruta `/launchpad` se deshabilitará automáticamente para proteger la seguridad de la plataforma.
-
----
-
-## 8. Paso 6: Publicación de la Ruta L7 y Habilitación de WebSockets
-
-Para que los usuarios puedan colaborar en tiempo real sin desconexiones, el proxy inverso de Nginx en la isla `stratum-org` debe reenviar correctamente los encabezados HTTP `Upgrade` y `Connection`.
-
-### Configuración Nginx en `stratum-org` (`nginx/conf.d/overleaf.conf`)
-
-```nginx
-server {
-    listen 80;
-    server_name latex.acme.example.com;
-
-    client_max_body_size 128M;
-
-    location / {
-        proxy_pass http://stratum-app-acme-overleaf:80;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-
-        # Configuración Indispensable para Colaboración en Tiempo Real (WebSockets)
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        
-        proxy_read_timeout 600s;
-        proxy_send_timeout 600s;
-    }
-}
-```
-
-Recargue la configuración del enrutador de frontera:
-```bash
-docker exec stratum-org-sgpt-nginx nginx -s reload
-```
-
----
-
-## 9. Paso 7: Verificación del Compilador LaTeX
-
-Cree un nuevo proyecto de prueba en la interfaz web de Overleaf y pegue el siguiente fragmento para validar la compilación de bibliografía, paquetes matemáticos y gráficos vectoriales TikZ:
-
-```latex
-\documentclass{article}
-\usepackage[utf8]{inputenc}
-\usepackage{amsmath, amssymb}
-\usepackage{tikz}
-
-\title{Prueba de Compilación Stratum Overleaf}
-\author{Isora Cloud Group}
-\date{\today}
-
-\begin{document}
-\maketitle
-
-\section{Prueba de Motor Vectorial TikZ}
-A continuación se renderiza un nodo vectorial:
-
-\begin{center}
-\begin{tikzpicture}
-    \node[draw=blue!80, fill=blue!10, rounded corners, inner sep=8pt] {Aislamiento por diseño};
-\end{tikzpicture}
-\end{center}
-
-\end{document}
-```
-
-Haga clic en **Recompile**. El PDF debe generarse instantáneamente y sin errores de paquetes no encontrados.
-
----
-
-## 10. Mantenimiento, Respaldos y Secretos
-
-### Respaldo de Proyectos y Documentos
-Los proyectos residen en dos ubicaciones que deben respaldarse periódicamente:
-1. **Base de Datos MongoDB:**
+1. Vía web en primera inicialización: visite `https://latex.example.com/launchpad` (o `http://127.0.0.1:8080/launchpad` en `standalone`).
+2. O vía CLI dentro del contenedor (ajuste el nombre según su perfil):
    ```bash
-   stratum backup create <org> --engine mongo
+   # unique-org-dedicated:
+   docker exec -it stratum-app-overleaf /bin/bash -c \
+     "cd /overleaf/services/web && bin/grunt user:create-admin --email=admin@example.com"
+
+   # multi-org-dedicated:
+   docker exec -it stratum-app-${TENANT_ORG}-overleaf-dedicated /bin/bash -c \
+     "cd /overleaf/services/web && bin/grunt user:create-admin --email=admin@example.com"
    ```
-2. **Archivos de Usuarios y Plantillas:**
-   El volumen local `./data/overleaf_data` montado en el host contiene las imágenes y archivos subidos por los usuarios. Respalde este directorio con `tar` o rsync hacia su almacenamiento seguro.
 
 ---
 
-## 11. Resolución de Problemas Frecuentes (Troubleshooting)
+## 8. Paso 6: Publicación de Ruta L7 (`multi-org*` vs `unique-org-dedicated`)
 
-### Error: `Connection Lost / Reconnecting...` permanente en el editor
-* **Causa:** El Gateway perimetral o el Nginx de la isla no tienen habilitado el soporte de WebSockets (`Upgrade` / `Connection`).
-* **Solución:** Compruebe que la directiva `proxy_set_header Upgrade $http_upgrade;` esté presente en la configuración de Nginx y que en Nginx Proxy Manager (NPM) la casilla **"WebSockets Support"** esté activada.
+### En `multi-org` / `multi-org-dedicated` (`stratum-org`)
+Registre la ruta en el enrutador de la organización con `stratum-cli` (WebSockets está habilitado por defecto en `stratum route add`):
+```bash
+stratum route add <org> overleaf --domain latex.example.com --target overleaf:80 --max-body 250M
+```
 
-### Error: `Cold-start failure / MongoServerError: Authentication failed`
-* **Causa:** La base de datos o el usuario no existen en MongoDB, o la cadena `OVERLEAF_MONGO_URL` tiene un carácter especial no escapado en la contraseña.
-* **Solución:** Valide la conexión directamente desde el host:
+### En `unique-org-dedicated` (`stratum-core/gateway` NPM + `stratum-apps-gatekeeper`)
+Verifique el alias `app-overleaf` en `stratum_applications` y genere el bloque exacto para *NPM -> Custom Nginx Configuration*:
+```bash
+stratum route unique-org overleaf --port 80 --domain latex.example.com --check
+```
+Pegue en NPM (Proxy Host hacia `stratum-apps-gatekeeper:8080`, WebSockets activado):
+```nginx
+proxy_set_header X-Stratum-Upstream "app-overleaf";
+proxy_set_header X-Stratum-Port "80";
+```
+
+---
+
+## 9. Paso 7: Verificación del Compilador y Auditoría (`stratum doctor`)
+
+1. Cree un proyecto de prueba en Overleaf con `amsmath` y `tikz` y haga clic en **Recompile**.
+2. Verifique aislamiento, redes `internal: true`, ausencia de puertos en `0.0.0.0` y ACLs de Valkey:
+   ```bash
+   stratum doctor --live-probes
+
+   # Validar que Valkey bloquea CONFIG GET por ACL:
+   docker exec stratum-app-tenant-overleaf-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli CONFIG GET maxmemory'
+   ```
+
+---
+
+## 10. Respaldos, Responsabilidad Compartida y Troubleshooting
+
+### Respaldos
+- **Documentos y repositorios Git del inquilino (`OVERLEAF_DATA_DIR`):**
   ```bash
-  mongosh "$OVERLEAF_MONGO_URL"
+  tar -czf /opt/${TENANT_ORG}/backups/overleaf_data_$(date +%Y%m%d_%H%M%S).tar.gz -C /opt/${TENANT_ORG}/containered/overleaf .
   ```
-  Si el usuario no fue creado, vuelva a crearlo con `stratum db create <org> overleaf -e mongo`.
+- **Base de datos MongoDB en `multi-org`:**
+  ```bash
+  stratum backup <org> overleaf -e mongo
+  ```
+- **Base de datos MongoDB en `*-dedicated`:**
+  ```bash
+  docker exec -e HOME=/tmp -e MONGO_ROOT_USERNAME -e MONGO_ROOT_PASSWORD -e DB_NAME \
+    stratum-app-${TENANT_ORG}-overleaf-mongo bash -c \
+    'mongodump -u "$MONGO_ROOT_USERNAME" --authenticationDatabase admin --config <(printf "password: %s\n" "$MONGO_ROOT_PASSWORD") --db "$DB_NAME" --gzip --archive' \
+    > overleaf_mongo_$(date +%Y%m%d_%H%M%S).archive.gz
+  ```
 
-### Error: `Compilation timed out` en documentos con gráficos pesados
-* **Causa:** El compilador superó el límite por defecto de 60 segundos.
-* **Solución:** En el archivo `.env`, aumente la variable:
-  ```ini
-  OVERLEAF_COMPILE_TIMEOUT_SECONDS=180
-  ```
-  Y reinicie el contenedor con `docker compose up -d`.
+### Modelo de Responsabilidad Compartida
+- **Stratum garantiza:** aislamiento entre organizaciones, barreras `internal: true`, firewall `DOCKER-USER` en núcleo, confinamiento de `mongo`/`valkey` en `app_internal`, y `ENABLE_SHELL_ESCAPE=false` por defecto.
+- **El operador asume:** el riesgo residual intra-organización si usa `multi-org` estándar en lugar de `multi-org-dedicated`, el riesgo de RCE si habilita `ENABLE_SHELL_ESCAPE=true`, la gestión de acceso de usuarios, y la revisión legal de **AGPL-3.0** / **SSPL v1** en [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+
+### Troubleshooting
+- **Error `MongoServerError: Authentication failed`:** verifique que `DB_PASSWORD` / `MONGO_APP_PASSWORD` coincida con `mongo-init` o ejecute `stratum db rotate-password <org> overleaf -e mongo` en `multi-org`.
+- **Error `Connection Lost` en editor:** confirme que WebSockets (`Upgrade` / `Connection`) estén activos en `stratum-org` o NPM.
+- **Compilación lenta o timeout:** aumente `COMPILE_TIMEOUT` en `docker-compose.yml` o `.env` y ajuste `OVERLEAF_TMPFS_SIZE=2048m`.

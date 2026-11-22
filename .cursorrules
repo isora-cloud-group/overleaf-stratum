@@ -1,13 +1,17 @@
 # .cursorrules — Stratum-Overleaf Rules for AI and IDE
 
 # 1. Architectural Guardrails
-- Workload connects ONLY to `stratum_${TENANT_ORG}_internal`.
-- Never attach this container directly to `stratum_dmz` or publish host ports.
-- MongoDB URI must point to `stratum-database-nginx:27017`.
-- Redis must point to sovereign local instance `redis`.
-- Keep `init: true` enabled for zombie reaping during LaTeX compilations.
-- Maintain `tmpfs: /tmp` for fast volatile compilation.
+- Support strictly 4 explicit scenarios (`multi-org`, `multi-org-dedicated`, `unique-org-dedicated`, `standalone`) + optional `docker-compose.outbound.yml`. Never add unprofiled services or legacy `all` profile.
+- In `*-dedicated` and `standalone`, `mongo` (`mongo:8.0`, `--replSet rs0 --keyFile`), `mongo-init` (`HOME: /tmp`), and `valkey` (`valkey/valkey:8.1-alpine`, `999:1000`, `read_only: true`, `--aclfile /tmp/users.acl`, `REDISCLI_AUTH`) MUST attach ONLY to `app_internal` (`internal: true`, `enable_ipv6: false`).
+- Only `sharelatex-*` attaches dual-homed in `*-dedicated` (`unique-org-dedicated` exposes alias `app-${APP_PROJECT:-overleaf}` on `stratum_applications`). Never attach this workload directly to `stratum_dmz`.
+- Zero Public Ports: never bind `0.0.0.0` or `::`; only `sharelatex-standalone` binds `127.0.0.1:${APP_LOCAL_PORT:-8080}:80`.
+- Pin all images via `.env.example` / `ARG` (`SHARELATEX_VERSION=5.5.0`, `OVERLEAF_IMAGE_TAG=3.2.0`, `MONGO_VERSION=8.0`, `STRATUM_CACHE_VERSION=8.1-alpine`); zero `:latest` tags.
+- Keep `ENABLE_SHELL_ESCAPE` defaulting to `"false"`, `shell_escape = 0`, `gnuplot` excluded, ImageMagick `PDF/EPS/PS/XPS` restricted, `.dockerignore` strict, `init: true`, and `tmpfs: /tmp`.
+- Never read, print, modify, or stage local `.env`; always validate with `docker compose --env-file .env.example`.
 
 # 2. Metadata & Licensing
-- License: Apache License, Version 2.0 (Apache-2.0) with AGPL-3.0 Safe Harbor.
-- Author: Sandra Gabriela Puerto Torres / Isora Cloud Group.
+- License: Apache License, Version 2.0 (Apache-2.0) — see `THIRD-PARTY-NOTICES.md` for AGPL-3.0 and SSPL v1 notices.
+- Author & Copyright: Sandra Gabriela Puerto Torres (SGPT) / Isora Cloud Group.
+- AI Engineering: Google Antigravity AI · DeepSeek.
+- Canonical URLs: https://stratum.isora.com.co and https://sandrapuerto.com.
+- Motto: "Aislamiento por diseño, no por disciplina".
