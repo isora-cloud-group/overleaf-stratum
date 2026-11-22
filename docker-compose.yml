@@ -334,8 +334,8 @@ services:
   # --------------------------------------------------------------------------
   # 3b. Standalone Local Development Profile (`--profile standalone`)
   # Isolated inside `app_internal` (`internal: true`) without stratum-core or
-  # stratum-org. Strictly binds loopback `127.0.0.1:${APP_LOCAL_PORT:-8080}:80`
-  # (Zero Public Ports exception, ADR-0007; never binds 0.0.0.0).
+  # stratum-org, plus non-internal `standalone_local` (`enable_icc=false`) so
+  # Docker publishes loopback `127.0.0.1:${APP_LOCAL_PORT:-8080}:80` (ADR-0007).
   # --------------------------------------------------------------------------
   sharelatex-standalone:
     <<: *sharelatex-base
@@ -369,6 +369,7 @@ services:
       REDIS_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
     networks:
       - app_internal
+      - standalone_local
     profiles:
       - standalone
     labels:
@@ -623,6 +624,16 @@ networks:
       com.stratum-core.managed-by: "stratum-overleaf"
       com.stratum-core.workload: "${APP_PROJECT:-overleaf}"
       com.stratum-core.organization: "${TENANT_ORG:-tenant}"
+  standalone_local:
+    name: ${APP_STANDALONE_NETWORK:-stratum_${APP_PROJECT:-overleaf}_standalone_local}
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    labels:
+      com.stratum-core.managed-by: "stratum-overleaf"
+      com.stratum-core.workload: "${APP_PROJECT:-overleaf}"
+      com.stratum-core.scenario: "standalone"
 
 volumes:
   mongo_data:
