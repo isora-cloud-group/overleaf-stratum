@@ -19,6 +19,12 @@ services:
   sharelatex-multi-org:
     networks:
       stratum_outbound: {}
+  sharelatex-multi-org-dedicated:
+    networks:
+      stratum_outbound: {}
+  sharelatex-unique-org-dedicated:
+    networks:
+      stratum_outbound: {}
 
 networks:
   stratum_outbound:
