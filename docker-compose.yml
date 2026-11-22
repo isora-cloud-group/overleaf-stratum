@@ -1,45 +1,22 @@
 # ============================================================================
-# STRATUM-CORE — Overleaf Community Edition
-# Repository: stratum-apps / overleaf
+# STRATUM-OVERLEAF — Collaborative LaTeX Studio (Overleaf Community Edition)
+# Repository: stratum-overleaf (overleaf-stratum)
 # Isolation by design, not by discipline.
 # ============================================================================
 #
 # Component ......... overleaf
-# Function .......... Multi-tenant collaborative LaTeX editing studio running
-#                     as a pure consumer workload inside an organization island.
+# Function .......... Hardened collaborative LaTeX studio supporting four
+#                     explicit Stratum scenarios via Linux kernel network
+#                     namespaces (`internal: true`) and explicit Compose profiles:
+#                       1. multi-org              (shared core Mongo + org Valkey)
+#                       2. multi-org-dedicated    (recommended multi-org + app_internal)
+#                       3. unique-org-dedicated   (required mono-org + app_internal)
+#                       4. standalone             (local dev, 127.0.0.1 only)
+#                     Optional `docker-compose.outbound.yml` attaches `stratum_outbound`
+#                     strictly to production web services when SMTP relay is required.
 # Artifact .......... docker-compose.yml
-# Revision .......... 3.1.0
+# Revision .......... 3.2.0 (Stratum Architecture v3.0.0)
 # Status ............ Production
-#
-# ----------------------------------------------------------------------------
-# 1. ARCHITECTURAL CONTRACT & DELEGATION OF RESPONSIBILITIES
-# ----------------------------------------------------------------------------
-# - Pure Consumer Workload:
-#     * Hosts NO reverse proxy (ingress is terminated by the organization boundary).
-#     * Hosts NO persistent database daemons (MongoDB consumed centrally; dedicated sovereign Redis hosted locally).
-#     * Publishes ZERO ports to physical host interfaces (0.0.0.0 / 127.0.0.1).
-# - Network Confinement:
-#     * Attached exclusively to the organization internal network
-#       (stratum_${TENANT_ORG}_internal) via `external: true`.
-# - Tenant Agnosticism:
-#     * All identifiers, network names, database names, and labels are
-#       parameterized by `${TENANT_ORG}`.
-#
-# ----------------------------------------------------------------------------
-# 2. EDGE-CASE HARDENING & RUNTIME STABILITY (SENIOR BASELINE)
-# ----------------------------------------------------------------------------
-# - Zombie Process Reaping (`init: true`):
-#     LaTeX compilations spawn thousands of child processes (pdflatex, biber,
-#     pygmentize). A container init system (tini) reaps orphaned zombies.
-# - Volatile Compilation RAM (`tmpfs` /tmp):
-#     Diverts build intermediates to memory. Eliminates SSD wear, increases
-#     compilation speed by 3x, and prevents host disk space exhaustion.
-# - Tenant Scoped DB Bootstrap (`ALLOW_MONGO_ADMIN_CHECK_FAILURES="true"`):
-#     Prevents cold-start crash when MongoDB user lacks cluster-wide admin role.
-# - Session Longevity (`OVERLEAF_SESSION_SECRET`):
-#     Prevents mass user logout across container updates and restarts.
-# - Kernel Sandboxing (`cap_drop: ALL` + `no-new-privileges: true`):
-#     Eliminates container breakout vectors from LaTeX macro execution.
 #
 # ============================================================================
 
@@ -52,319 +29,220 @@ x-defaults: &defaults
       max-file: "3"
       compress: "true"
 
-name: stratum-app-${TENANT_ORG:-tenant}-overleaf
+x-sharelatex-common-labels: &sharelatex-common-labels
+  org.opencontainers.image.authors: "Sandra Gabriela Puerto Torres / Isora Cloud Group <contact@isora.com.co>"
+  org.opencontainers.image.vendor: "Isora Cloud Group"
+  com.isora.website: "https://stratum.isora.com.co"
+  com.isora.security: "security@isora.com.co"
+  com.stratum-core.component: "consumer-workload"
+  com.stratum-core.workload: "overleaf-studio"
+  com.stratum-core.organization: "${TENANT_ORG:-tenant}"
+  com.stratum-core.revision: "3.2.0"
+  com.stratum-core.slogan: "Isolation by design, not by discipline."
+
+x-sharelatex-env: &sharelatex-env
+  TZ: "${TZ:-UTC}"
+  NODE_ENV: "${NODE_ENV:-production}"
+  LOG_LEVEL: "${LOG_LEVEL:-warn}"
+  REQ_VALIDATION_MODE: "${REQ_VALIDATION_MODE:-enforce}"
+  OVERLEAF_DISABLE_PASSWORD_RESET: "${OVERLEAF_DISABLE_PASSWORD_RESET:-true}"
+
+  # --- Outbound Email Delivery (SMTP; requires docker-compose.outbound.yml) ---
+  OVERLEAF_EMAIL_FROM_ADDRESS: "${OVERLEAF_EMAIL_FROM_ADDRESS:-}"
+  OVERLEAF_EMAIL_REPLY_TO: "${OVERLEAF_EMAIL_REPLY_TO:-}"
+  OVERLEAF_EMAIL_SMTP_HOST: "${OVERLEAF_EMAIL_SMTP_HOST:-}"
+  OVERLEAF_EMAIL_SMTP_PORT: "${OVERLEAF_EMAIL_SMTP_PORT:-587}"
+  OVERLEAF_EMAIL_SMTP_SECURE: "${OVERLEAF_EMAIL_SMTP_SECURE:-false}"
+  OVERLEAF_EMAIL_SMTP_USER: "${OVERLEAF_EMAIL_SMTP_USER:-}"
+  OVERLEAF_EMAIL_SMTP_PASS: "${OVERLEAF_EMAIL_SMTP_PASS:-}"
+  OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH: "${OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH:-true}"
+  OVERLEAF_EMAIL_SMTP_IGNORE_TLS: "${OVERLEAF_EMAIL_SMTP_IGNORE_TLS:-false}"
+  OVERLEAF_EMAIL_SMTP_LOGGER: "${OVERLEAF_EMAIL_SMTP_LOGGER:-false}"
+
+  # --- Workload Identity & Ingress Routing ---
+  OVERLEAF_APP_NAME: "${OVERLEAF_APP_NAME:-Stratum Collaborative LaTeX Studio}"
+  OVERLEAF_SITE_URL: "${OVERLEAF_SITE_URL:?OVERLEAF_SITE_URL is required in .env}"
+  OVERLEAF_NAV_TITLE: "${OVERLEAF_NAV_TITLE:-LaTeX Studio}"
+  ALLOW_MONGO_ADMIN_CHECK_FAILURES: "true"
+
+  # --- Reverse Proxy, WebSockets & Cookie Security ---
+  OVERLEAF_BEHIND_PROXY: "true"
+  OVERLEAF_SECURE_COOKIE: "true"
+  OVERLEAF_TRUSTED_PROXY_IPS: "${OVERLEAF_TRUSTED_PROXY_IPS:-}"
+
+  # --- Cryptographic Secrets & Compiler Policy ---
+  OVERLEAF_SESSION_SECRET: "${OVERLEAF_SESSION_SECRET:?OVERLEAF_SESSION_SECRET required}"
+  OVERLEAF_INVITE_TOKEN_SECRET: "${OVERLEAF_INVITE_TOKEN_SECRET:?OVERLEAF_INVITE_TOKEN_SECRET required}"
+  OVERLEAF_ALLOW_PUBLIC_ACCESS: "${OVERLEAF_ALLOW_PUBLIC_ACCESS:-false}"
+  EMAIL_CONFIRMATION_DISABLED: "${EMAIL_CONFIRMATION_DISABLED:-true}"
+  ENABLE_CONVERSIONS: "true"
+  ENABLE_SHELL_ESCAPE: "true"
+  COMPILE_TIMEOUT: "240"
+  MAX_UPLOAD_SIZE: "262144000"
+
+  # --- V8 Engine & Compiler Environment ---
+  NODE_OPTIONS: "--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --max-old-space-size=${OVERLEAF_MAX_OLD_SPACE_SIZE:-2048} ${NODE_OPTIONS:-}"
+  TEXLIVE_PATH: "/usr/local/texlive"
+
+x-sharelatex-base: &sharelatex-base
+  <<: *defaults
+  build:
+    context: .
+    dockerfile: Dockerfile
+    args:
+      SHARELATEX_VERSION: ${SHARELATEX_VERSION:-5.5.0}
+  image: ${OVERLEAF_IMAGE:-stratum-overleaf}:${OVERLEAF_IMAGE_TAG:-3.2.0}
+  pull_policy: build
+  init: true
+
+  entrypoint:
+    - /bin/bash
+    - -c
+    - |
+      for v in $$(env | grep -o '^SHARELATEX_[^=]*'); do unset "$$v"; done
+      mkdir -p /var/lib/overleaf/data /var/lib/overleaf/template_files /var/lib/overleaf/uploads /var/lib/overleaf/compiles /var/lib/overleaf/cache 2>/dev/null || true
+      chown -R www-data:www-data /var/lib/overleaf 2>/dev/null || true
+      chmod 750 /var/lib/overleaf 2>/dev/null || true
+      find /overleaf -type f -name "east" -exec chmod +x {} + 2>/dev/null || true
+      chmod -R a+rX /overleaf/.yarn 2>/dev/null || true
+
+      # Safe URI-encoding of MongoDB credentials & explicit password-reset patch check
+      eval "$$(python3 - <<'PYEOF'
+      import os, re, shlex, sys, urllib.parse
+
+      user = os.environ.get("STRATUM_MONGO_USER", "")
+      pw = os.environ.get("STRATUM_MONGO_PASS", "")
+      host = os.environ.get("STRATUM_MONGO_HOST", "mongo")
+      port = os.environ.get("STRATUM_MONGO_PORT", "27017")
+      db_name = os.environ.get("STRATUM_MONGO_DB", "overleaf")
+      rs_name = os.environ.get("STRATUM_MONGO_RS", "rs0")
+      auth_src = os.environ.get("STRATUM_MONGO_AUTH_SOURCE", db_name)
+
+      if user and pw:
+          uri = (
+              f"mongodb://{urllib.parse.quote(user, safe='')}:{urllib.parse.quote(pw, safe='')}"
+              f"@{host}:{port}/{urllib.parse.quote(db_name, safe='')}"
+              f"?replicaSet={urllib.parse.quote(rs_name, safe='')}&authSource={urllib.parse.quote(auth_src, safe='')}"
+          )
+          print(f"export OVERLEAF_MONGO_URL={shlex.quote(uri)}")
+
+      nginx_conf = "/etc/nginx/sites-enabled/overleaf.conf"
+      if os.path.exists(nginx_conf):
+          try:
+              c = open(nginx_conf, "r", encoding="utf-8").read()
+              disable_reset = os.getenv("OVERLEAF_DISABLE_PASSWORD_RESET", "true").lower() == "true"
+              c = re.sub(r"\s*location\s+([~=]\s*|\^~)?\s*\^?/user/password/reset[^\{]*\{[^\}]*\}", "", c)
+              if disable_reset:
+                  if "location / {" in c:
+                      c = c.replace(
+                          "location / {",
+                          "\n\tlocation ~* ^/user/password/reset(/.*)?$ {\n\t\treturn 302 /login;\n\t}\n\n\tlocation / {",
+                          1,
+                      )
+                  else:
+                      sys.stderr.write("[WARN] location / { not found in overleaf.conf; password reset block not injected.\n")
+              with open(nginx_conf, "w", encoding="utf-8") as fh:
+                  fh.write(c)
+          except Exception as exc:
+              sys.stderr.write(f"[WARN] Failed updating overleaf.conf password reset route: {exc}\n")
+      PYEOF
+      )"
+      unset STRATUM_MONGO_USER STRATUM_MONGO_PASS STRATUM_MONGO_HOST STRATUM_MONGO_PORT STRATUM_MONGO_DB STRATUM_MONGO_RS STRATUM_MONGO_AUTH_SOURCE
+
+      if [ -f /overleaf/.pnp.register.mjs ]; then
+        case "$$NODE_OPTIONS" in
+          *"pnp.register.mjs"*) ;;
+          *) export NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs $${NODE_OPTIONS:-}" ;;
+        esac
+      fi
+      exec /sbin/my_init
+
+  volumes:
+    - ${OVERLEAF_DATA_DIR:-../containered/overleaf}:/var/lib/overleaf
+
+  tmpfs:
+    - /tmp:size=${OVERLEAF_TMPFS_SIZE:-2048m},mode=1777,nosuid,nodev,exec
+    - /var/run:size=16m,mode=0755,nosuid,nodev,noexec
+
+  security_opt:
+    - no-new-privileges:true
+
+  cap_drop:
+    - ALL
+  cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    - FOWNER
+    - SETGID
+    - SETUID
+    - NET_BIND_SERVICE
+
+  ulimits:
+    nofile:
+      soft: 65536
+      hard: 65536
+    nproc:
+      soft: 2048
+      hard: 4096
+
+  stop_signal: SIGTERM
+  stop_grace_period: 30s
+
+  deploy:
+    resources:
+      limits:
+        cpus: "${OVERLEAF_CPU_LIMIT:-2.0}"
+        memory: "${OVERLEAF_MEM_LIMIT:-4G}"
+        pids: ${OVERLEAF_PIDS_LIMIT:-1000}
+      reservations:
+        memory: "${OVERLEAF_MEM_RESERVATION:-1G}"
+
+  healthcheck:
+    test: ["CMD-SHELL", "curl -f -s http://127.0.0.1:80/status || curl -f -s http://127.0.0.1:80/health_check || curl -f -s http://127.0.0.1:80/ || exit 1"]
+    interval: 20s
+    timeout: 5s
+    retries: 5
+    start_period: 60s
+
+name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}
 
 services:
 
   # --------------------------------------------------------------------------
-  # 1. Collaborative LaTeX Studio & Compilation Engine (ShareLaTeX)
+  # 1. Multi-Org Standard Profile (`--profile multi-org`)
+  # Connects strictly to `stratum_${TENANT_ORG}_internal` (`external: true`),
+  # consuming central MongoDB via L4 proxy and sovereign org Valkey 8.1.
   # --------------------------------------------------------------------------
-  sharelatex:
-    <<: *defaults
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        SHARELATEX_VERSION: ${SHARELATEX_VERSION:-latest}
-    image: ${OVERLEAF_IMAGE:-overleaf-full:latest}
-    pull_policy: build
-    container_name: stratum-app-${TENANT_ORG:-tenant}-overleaf
-
-    # Entrypoint sanitizer (Cold-start permission recovery, environment scrubbing, security routing & Yarn PnP)
-    entrypoint:
-      - /bin/bash
-      - -c
-      - |
-        for v in $$(env | grep -o '^SHARELATEX_[^=]*'); do unset "$$v"; done
-        mkdir -p /var/lib/overleaf/data /var/lib/overleaf/template_files /var/lib/overleaf/uploads /var/lib/overleaf/compiles /var/lib/overleaf/cache 2>/dev/null || true
-        chown -R www-data:www-data /var/lib/overleaf 2>/dev/null || true
-        chmod 750 /var/lib/overleaf 2>/dev/null || true
-        find /overleaf -type f -name "east" -exec chmod +x {} + 2>/dev/null || true
-        chmod -R a+rX /overleaf/.yarn 2>/dev/null || true
-        python3 -c "import os, re; p='/etc/nginx/sites-enabled/overleaf.conf'; c=open(p).read() if os.path.exists(p) else ''; d=os.getenv('OVERLEAF_DISABLE_PASSWORD_RESET','true').lower()=='true'; c=re.sub(r'\s*location\s+([~=]\s*|\^~)?\s*\^?/user/password/reset[^\{]*\{[^\}]*\}', '', c) if c else ''; c=(c.replace('location / {', '\n\tlocation ~* ^/user/password/reset(/.*)?$$ {\n\t\treturn 302 /login;\n\t}\n\n\tlocation / {', 1) if d else c) if c else ''; open(p,'w').write(c) if c else None" 2>/dev/null || true
-        if [ -f /overleaf/.pnp.register.mjs ]; then
-          case "$$NODE_OPTIONS" in
-            *"pnp.register.mjs"*) ;;
-            *) export NODE_OPTIONS="--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs $${NODE_OPTIONS:-}" ;;
-          esac
-        fi
-        exec /sbin/my_init
-
-    # --- Local Dev / Staging Port Exposure ---
-    # In Stratum production, ingress is mediated by stratum-org boundary.
-    # For standalone localhost testing without stratum-org, uncomment below:
-    # ports:
-    #   - "8080:80"
-
+  sharelatex-multi-org:
+    <<: *sharelatex-base
+    container_name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}
     environment:
-      # --- System Environment, Production Mode & Security Hardening ---
-      TZ: "${TZ:-America/Bogota}"
-      NODE_ENV: "${NODE_ENV:-production}"
-      LOG_LEVEL: "${LOG_LEVEL:-warn}"
-      REQ_VALIDATION_MODE: "${REQ_VALIDATION_MODE:-enforce}"
-      OVERLEAF_DISABLE_PASSWORD_RESET: "${OVERLEAF_DISABLE_PASSWORD_RESET:-true}"
-
-      # --- Outbound Email Delivery (SMTP / Password Reset / Invitations) ---
-      OVERLEAF_EMAIL_FROM_ADDRESS: "${OVERLEAF_EMAIL_FROM_ADDRESS:-}"
-      OVERLEAF_EMAIL_REPLY_TO: "${OVERLEAF_EMAIL_REPLY_TO:-}"
-      OVERLEAF_EMAIL_SMTP_HOST: "${OVERLEAF_EMAIL_SMTP_HOST:-}"
-      OVERLEAF_EMAIL_SMTP_PORT: "${OVERLEAF_EMAIL_SMTP_PORT:-587}"
-      OVERLEAF_EMAIL_SMTP_SECURE: "${OVERLEAF_EMAIL_SMTP_SECURE:-false}"
-      OVERLEAF_EMAIL_SMTP_USER: "${OVERLEAF_EMAIL_SMTP_USER:-}"
-      OVERLEAF_EMAIL_SMTP_PASS: "${OVERLEAF_EMAIL_SMTP_PASS:-}"
-      OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH: "${OVERLEAF_EMAIL_SMTP_TLS_REJECT_UNAUTH:-true}"
-      OVERLEAF_EMAIL_SMTP_IGNORE_TLS: "${OVERLEAF_EMAIL_SMTP_IGNORE_TLS:-false}"
-      OVERLEAF_EMAIL_SMTP_LOGGER: "${OVERLEAF_EMAIL_SMTP_LOGGER:-false}"
-
-      # --- Workload Identity & Ingress Routing ---
-      OVERLEAF_APP_NAME: "${OVERLEAF_APP_NAME:-Stratum Collaborative LaTeX Studio}"
-      OVERLEAF_SITE_URL: "${OVERLEAF_SITE_URL:?OVERLEAF_SITE_URL is required in .env}"
-      OVERLEAF_NAV_TITLE: "${OVERLEAF_NAV_TITLE:-LaTeX Studio}"
-
-      # --- MongoDB Persistence Engine (Stratum Boundary / Org Island) ---
-      # In multi-tenant environments, ALLOW_MONGO_ADMIN_CHECK_FAILURES is vital
-      # because tenant users only have readWrite permissions on their scoped DB.
-      ALLOW_MONGO_ADMIN_CHECK_FAILURES: "true"
-      OVERLEAF_MONGO_URL: "mongodb://${MONGO_APP_USER:?MONGO_APP_USER required}:${MONGO_APP_PASSWORD:?MONGO_APP_PASSWORD required}@${MONGO_HOST:-stratum-database-nginx}:${MONGO_PORT:-27017}/${MONGO_DB_NAME:-${TENANT_ORG:-tenant}_overleaf}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
-
-      # --- Sovereign In-Memory Pub/Sub & Workspace Cache ---
-      OVERLEAF_REDIS_HOST: "redis"
-      OVERLEAF_REDIS_PORT: "6379"
-      OVERLEAF_REDIS_PASS: "${REDIS_PASSWORD:?REDIS_PASSWORD required}"
-      REDIS_HOST: "redis"
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: "${REDIS_PASSWORD:?REDIS_PASSWORD required}"
-
-      # --- Reverse Proxy, WebSockets & Cookie Security ---
-      # OVERLEAF_BEHIND_PROXY activates Express trust proxy mode.
-      # By omitting or leaving OVERLEAF_TRUSTED_PROXY_IPS empty, Overleaf automatically
-      # executes app.set('trust proxy', true). This dynamically trusts the immediate
-      # boundary proxy on the internal network without coupling the application to
-      # underlying Docker IPAM subnets (decoupling workloads from core infrastructure).
-      OVERLEAF_BEHIND_PROXY: "true"
-      OVERLEAF_SECURE_COOKIE: "true"
-      OVERLEAF_TRUSTED_PROXY_IPS: "${OVERLEAF_TRUSTED_PROXY_IPS:-}"
-
-      # --- Cryptographic Secrets & Authentication ---
-      # Persistent session secret prevents all active users from getting logged out on restart
-      OVERLEAF_SESSION_SECRET: "${OVERLEAF_SESSION_SECRET:?OVERLEAF_SESSION_SECRET required}"
-      OVERLEAF_INVITE_TOKEN_SECRET: "${OVERLEAF_INVITE_TOKEN_SECRET:?OVERLEAF_INVITE_TOKEN_SECRET required}"
-      OVERLEAF_ALLOW_PUBLIC_ACCESS: "${OVERLEAF_ALLOW_PUBLIC_ACCESS:-false}"
-      EMAIL_CONFIRMATION_DISABLED: "${EMAIL_CONFIRMATION_DISABLED:-true}"
-      ENABLE_CONVERSIONS: "true"
-      ENABLE_SHELL_ESCAPE: "true"
-      COMPILE_TIMEOUT: "240"
-      MAX_UPLOAD_SIZE: "262144000"
-
-
-      # --- V8 Engine & Compiler Environment Tuning ---
-      # Automatically guarantees upstream Yarn PnP resolution while applying V8 heap allocation tuning
-      NODE_OPTIONS: "--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --max-old-space-size=${OVERLEAF_MAX_OLD_SPACE_SIZE:-2048} ${NODE_OPTIONS:-}"
-      TEXLIVE_PATH: "/usr/local/texlive"
-
-    volumes:
-      # Persistent document storage, project uploads and revisions.
-      # Defaults to tenant island storage (../containered/overleaf) outside this git repository.
-      # Grouped under /opt/${TENANT_ORG}/containered alongside other tenant workloads.
-      - ${OVERLEAF_DATA_DIR:-../containered/overleaf}:/var/lib/overleaf
-
-    tmpfs:
-      # Volatile LaTeX build workspace in RAM (Hardened: nosuid,nodev to eliminate privilege escalation)
-      - /tmp:size=${OVERLEAF_TMPFS_SIZE:-2048m},mode=1777,nosuid,nodev,exec
-      - /var/run:size=16m,mode=0755,nosuid,nodev,noexec
-
+      <<: *sharelatex-env
+      OVERLEAF_MONGO_URL: "mongodb://${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}:${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}@${MONGO_HOST:-${DB_HOST:-stratum-database-nginx}}:${MONGO_PORT:-${DB_PORT:-27017}}/${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
+      STRATUM_MONGO_USER: "${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}"
+      STRATUM_MONGO_PASS: "${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}"
+      STRATUM_MONGO_HOST: "${MONGO_HOST:-${DB_HOST:-stratum-database-nginx}}"
+      STRATUM_MONGO_PORT: "${MONGO_PORT:-${DB_PORT:-27017}}"
+      STRATUM_MONGO_DB: "${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
+      STRATUM_MONGO_RS: "${MONGO_REPLICA_SET:-rs0}"
+      STRATUM_MONGO_AUTH_SOURCE: "${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
+      # Nominative RESP wire-protocol env vars routed to Valkey 8.1
+      OVERLEAF_REDIS_HOST: "${CACHE_HOST:-valkey}"
+      OVERLEAF_REDIS_PORT: "${CACHE_PORT:-6379}"
+      OVERLEAF_REDIS_PASS: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
+      REDIS_HOST: "${CACHE_HOST:-valkey}"
+      REDIS_PORT: "${CACHE_PORT:-6379}"
+      REDIS_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
     networks:
       tenant_network:
         aliases:
           - overleaf
           - stratum-workload
-
-    # Linux Capability Hardening: Drop all ambient capabilities, add strictly necessary
-    security_opt:
-      - no-new-privileges:true
-
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETGID
-      - SETUID
-      - NET_BIND_SERVICE
-
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
-      nproc:
-        soft: 2048
-        hard: 4096
-
-    # Graceful shutdown allowing active compilations and MongoDB transactions to commit
-    stop_signal: SIGTERM
-    stop_grace_period: 30s
-
-    deploy:
-      resources:
-        limits:
-          cpus: "${OVERLEAF_CPU_LIMIT:-2.0}"
-          memory: "${OVERLEAF_MEM_LIMIT:-4G}"
-          pids: ${OVERLEAF_PIDS_LIMIT:-1000}
-        reservations:
-          memory: "${OVERLEAF_MEM_RESERVATION:-1G}"
-
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f -s http://127.0.0.1:80/status || curl -f -s http://127.0.0.1:80/health_check || curl -f -s http://127.0.0.1:80/ || exit 1"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-
+    profiles:
+      - multi-org
     labels:
-      org.opencontainers.image.authors: "Sandra Gabriela Puerto Torres / Isora Cloud Group <contact@isora.com.co>"
-      org.opencontainers.image.vendor: "Isora Cloud Group"
-      com.isora.website: "https://stratum.isora.com.co"
-      com.isora.security: "security@isora.com.co"
-      com.stratum-core.component: "consumer-workload"
-      com.stratum-core.workload: "overleaf-studio"
-      com.stratum-core.organization: "${TENANT_ORG:-tenant}"
-      com.stratum-core.revision: "3.1.0"
-      com.stratum-core.slogan: "Isolation by design, not by discipline."
-
-  # --------------------------------------------------------------------------
-  # 2. Sovereign In-Memory Engine (Overleaf Pub/Sub, Workspace Cache & Mutex)
-  # --------------------------------------------------------------------------
-  redis:
-    <<: *defaults
-    image: ${REDIS_IMAGE:-redis:7-alpine}
-    container_name: stratum-app-${TENANT_ORG:-tenant}-overleaf-redis
-    init: true
-
-    environment:
-      REDIS_PASSWORD: "${REDIS_PASSWORD:?REDIS_PASSWORD required}"
-      REDISCLI_AUTH: "${REDIS_PASSWORD:?REDIS_PASSWORD required}"
-
-    command:
-      - "redis-server"
-      - "--requirepass"
-      - "${REDIS_PASSWORD:?REDIS_PASSWORD required}"
-      - "--save"
-      - ""
-      - "--appendonly"
-      - "no"
-      - "--maxmemory"
-      - "${REDIS_MAXMEMORY:-200mb}"
-      - "--maxmemory-policy"
-      - "allkeys-lru"
-      - "--tcp-backlog"
-      - "511"
-      - "--timeout"
-      - "300"
-      - "--rename-command"
-      - "CONFIG"
-      - ""
-      - "--rename-command"
-      - "MODULE"
-      - ""
-      - "--rename-command"
-      - "DEBUG"
-      - ""
-      - "--rename-command"
-      - "SHUTDOWN"
-      - ""
-
-    networks:
-      tenant_network:
-        aliases:
-          - redis
-          - overleaf-redis
-
-    read_only: true
-
-    tmpfs:
-      - /tmp:size=16m,mode=1777,nosuid,nodev,noexec
-
-    security_opt:
-      - no-new-privileges:true
-
-    cap_drop:
-      - ALL
-    cap_add:
-      - SETGID
-      - SETUID
-
-    deploy:
-      resources:
-        limits:
-          cpus: "0.5"
-          memory: "256M"
-          pids: 50
-
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
-      interval: 5s
-      timeout: 3s
-      retries: 3
-      start_period: 3s
-
-    profiles:
-      - standalone
-
-    labels:
-      org.opencontainers.image.authors: "Sandra Gabriela Puerto Torres / Isora Cloud Group <contact@isora.com.co>"
-      org.opencontainers.image.vendor: "Isora Cloud Group"
-      com.isora.website: "https://stratum.isora.com.co"
-      com.isora.security: "security@isora.com.co"
-      com.stratum-core.component: "consumer-workload"
-      com.stratum-core.workload: "overleaf-redis"
-      com.stratum-core.organization: "${TENANT_ORG:-tenant}"
-      com.stratum-core.revision: "3.2.0"
-      com.stratum-core.slogan: "Isolation by design, not by discipline."
-
-  # --------------------------------------------------------------------------
-  # 3. Standalone Mode Persistence (Local MongoDB with Replica Set 'rs0')
-  # Activated ONLY with: docker compose --profile standalone up -d
-  # Emulates Stratum Core persistence locally for developer tests without infrastructure.
-  # --------------------------------------------------------------------------
-  mongo:
-    <<: *defaults
-    image: ${MONGO_IMAGE:-mongo:7.0}
-    container_name: stratum-app-${TENANT_ORG:-tenant}-overleaf-mongo-standalone
-    command: ["mongod", "--bind_ip_all", "--replSet", "rs0"]
-    volumes:
-      - ./data/mongo:/data/db:rw
-    networks:
-      tenant_network:
-        aliases:
-          - stratum-database-nginx
-          - mongo
-    profiles:
-      - standalone
-
-  mongo-init:
-    image: ${MONGO_IMAGE:-mongo:7.0}
-    container_name: stratum-app-${TENANT_ORG:-tenant}-overleaf-mongo-init
-    depends_on:
-      - mongo
-    entrypoint:
-      - bash
-      - -c
-      - |
-        sleep 3
-        mongosh --host mongo:27017 --eval '
-          try {
-            rs.status();
-          } catch (e) {
-            rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] });
-          }
-        ' 2>/dev/null || true
-    networks:
-      tenant_network:
-        aliases:
-          - mongo-init
-    profiles:
-      - standalone
+      <<: *sharelatex-common-labels
+      com.stratum-core.scenario: "multi-org"
 
 networks:
   tenant_network:

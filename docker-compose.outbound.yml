@@ -1,0 +1,26 @@
+# ============================================================================
+# STRATUM-OVERLEAF — Optional Outbound SMTP Network Override
+# Repository: stratum-overleaf (overleaf-stratum)
+# Isolation by design, not by discipline.
+# ============================================================================
+# Disabled by default. Attach ONLY when external SMTP relay egress is required
+# in production profiles (`multi-org`, `multi-org-dedicated`, `unique-org-dedicated`).
+# Never attach to persistence engines (`mongo`, `valkey`) or `standalone`.
+#
+# Prerequisite in stratum-core:
+#   ./scripts/init-core-networks.sh --with-outbound
+#   STRATUM_OUTBOUND_ALLOW_SMTP=true sudo ./scripts/stratum-firewall.sh apply
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.outbound.yml --profile multi-org up -d
+# ============================================================================
+
+services:
+  sharelatex-multi-org:
+    networks:
+      stratum_outbound: {}
+
+networks:
+  stratum_outbound:
+    name: ${STRATUM_OUTBOUND_NETWORK:-stratum_outbound}
+    external: true
