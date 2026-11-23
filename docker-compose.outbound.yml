@@ -1,28 +1,21 @@
 # ============================================================================
-# STRATUM-OVERLEAF — Optional Outbound SMTP Network Override
+# STRATUM-OVERLEAF — Optional Outbound Network Override (Disabled by Default)
 # Repository: stratum-overleaf (overleaf-stratum)
 # Isolation by design, not by discipline.
 # ============================================================================
-# Disabled by default. Attach ONLY when external SMTP relay egress is required
-# in production profiles (`multi-org`, `multi-org-dedicated`, `unique-org-dedicated`).
-# Never attach to persistence engines (`mongo`, `valkey`) or `standalone`.
-#
-# Prerequisite in stratum-core:
-#   ./scripts/init-core-networks.sh --with-outbound
-#   STRATUM_OUTBOUND_ALLOW_SMTP=true sudo ./scripts/stratum-firewall.sh apply
+# Use ONLY when external SMTP relay egress is explicitly authorized for
+# Overleaf in `isolated` mode.
+# Never attaches `mongo`, `mongo-init`, `valkey`, or `test` mode.
+# `stratum_outbound` must exist beforehand (`stratum-core/scripts/init-core-networks.sh --with-outbound`).
 #
 # Usage:
-#   docker compose -f docker-compose.yml -f docker-compose.outbound.yml --profile multi-org up -d
+#   docker compose -f docker-compose.yml -f docker-compose.outbound.yml --profile isolated up -d
 # ============================================================================
 
 services:
-  sharelatex-multi-org:
-    networks:
-      stratum_outbound: {}
-  sharelatex-multi-org-dedicated:
-    networks:
-      stratum_outbound: {}
-  sharelatex-unique-org-dedicated:
+  sharelatex-isolated:
+    profiles:
+      - isolated
     networks:
       stratum_outbound: {}
 
