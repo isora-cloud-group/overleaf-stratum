@@ -5,19 +5,22 @@
 # ============================================================================
 #
 # Component ......... overleaf
-# Function .......... Hardened collaborative LaTeX studio supporting four
-#                     explicit Stratum scenarios via Linux kernel network
-#                     namespaces (`internal: true`) and explicit Compose profiles:
-#                       1. multi-org              (shared core Mongo + org Valkey)
-#                       2. multi-org-dedicated    (recommended multi-org + app_internal)
-#                       3. unique-org-dedicated   (required mono-org + app_internal)
-#                       4. standalone             (local dev, 127.0.0.1 only)
+# Function .......... Hardened collaborative LaTeX studio supporting strictly
+#                     two explicit Compose modes (NO `delegated` mode):
+#                       1. isolated : Dual-homed web (`tenant_network` +
+#                                     private `app_internal` `internal:true`)
+#                                     confining `mongo:8.0` (`rs0`), `mongo-init`,
+#                                     and `valkey:8.1-alpine` ACL inside
+#                                     `app_internal`. Single-org deployments run
+#                                     a 1-tenant `stratum-org` + `tunnel/`.
+#                       2. test     : Local dev/CI inside `app_internal` +
+#                                     `test_local` (`enable_icc=false`), bound
+#                                     strictly to `127.0.0.1:${APP_LOCAL_PORT:-8080}:80`.
 #                     Optional `docker-compose.outbound.yml` attaches `stratum_outbound`
-#                     strictly to production web services when SMTP relay is required.
+#                     exclusively to `sharelatex-isolated` for SMTP relay.
 # Artifact .......... docker-compose.yml
 # Revision .......... 3.2.0 (Stratum Architecture v3.0.0)
 # Status ............ Production
-#
 # ============================================================================
 
 x-defaults: &defaults
@@ -34,11 +37,14 @@ x-sharelatex-common-labels: &sharelatex-common-labels
   org.opencontainers.image.vendor: "Isora Cloud Group"
   com.isora.website: "https://stratum.isora.com.co"
   com.isora.security: "security@isora.com.co"
+  com.stratum-core.repository: "stratum-overleaf"
   com.stratum-core.component: "consumer-workload"
   com.stratum-core.workload: "overleaf-studio"
+  com.stratum-core.project: "${APP_PROJECT:-overleaf}"
   com.stratum-core.organization: "${TENANT_ORG:-tenant}"
   com.stratum-core.revision: "3.2.0"
   com.stratum-core.slogan: "Isolation by design, not by discipline."
+  stratum.org: "${TENANT_ORG:-tenant}"
 
 x-sharelatex-env: &sharelatex-env
   TZ: "${TZ:-UTC}"
@@ -79,6 +85,22 @@ x-sharelatex-env: &sharelatex-env
   ENABLE_SHELL_ESCAPE: "${ENABLE_SHELL_ESCAPE:-false}"
   COMPILE_TIMEOUT: "240"
   MAX_UPLOAD_SIZE: "262144000"
+
+  # --- Private MongoDB & Valkey Persistence inside app_internal ---
+  OVERLEAF_MONGO_URL: "mongodb://${DB_USER:-${TENANT_ORG:-tenant}_overleaf}:${DB_PASSWORD:?DB_PASSWORD required}@mongo:27017/${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
+  STRATUM_MONGO_USER: "${DB_USER:-${TENANT_ORG:-tenant}_overleaf}"
+  STRATUM_MONGO_PASS: "${DB_PASSWORD:?DB_PASSWORD required}"
+  STRATUM_MONGO_HOST: "mongo"
+  STRATUM_MONGO_PORT: "27017"
+  STRATUM_MONGO_DB: "${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}"
+  STRATUM_MONGO_RS: "${MONGO_REPLICA_SET:-rs0}"
+  STRATUM_MONGO_AUTH_SOURCE: "${MONGO_AUTH_SOURCE:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
+  OVERLEAF_REDIS_HOST: "valkey"
+  OVERLEAF_REDIS_PORT: "${CACHE_PORT:-6379}"
+  OVERLEAF_REDIS_PASS: "${CACHE_PASSWORD:?CACHE_PASSWORD required}"
+  REDIS_HOST: "valkey"
+  REDIS_PORT: "${CACHE_PORT:-6379}"
+  REDIS_PASSWORD: "${CACHE_PASSWORD:?CACHE_PASSWORD required}"
 
   # --- V8 Engine & Compiler Environment ---
   NODE_OPTIONS: "--require /overleaf/.pnp.cjs --import /overleaf/.pnp.register.mjs --max-old-space-size=${OVERLEAF_MAX_OLD_SPACE_SIZE:-2048} ${NODE_OPTIONS:-}"
@@ -209,49 +231,13 @@ name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}
 services:
 
   # --------------------------------------------------------------------------
-  # 1. Multi-Org Standard Profile (`--profile multi-org`)
-  # Connects strictly to `stratum_${TENANT_ORG}_internal` (`external: true`),
-  # consuming central MongoDB via L4 proxy and sovereign org Valkey 8.1.
+  # 1. Isolated Production Mode (`--profile isolated`)
+  # Dual-homed web (`tenant_network` + private `app_internal`).
+  # MongoDB 8.0 (`rs0` + keyFile) and Valkey 8.1 ACL live EXCLUSIVELY inside `app_internal`.
   # --------------------------------------------------------------------------
-  sharelatex-multi-org:
+  sharelatex-isolated:
     <<: *sharelatex-base
-    container_name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}
-    environment:
-      <<: *sharelatex-env
-      OVERLEAF_MONGO_URL: "mongodb://${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}:${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}@${MONGO_HOST:-${DB_HOST:-stratum-database-nginx}}:${MONGO_PORT:-${DB_PORT:-27017}}/${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      STRATUM_MONGO_USER: "${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_PASS: "${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}"
-      STRATUM_MONGO_HOST: "${MONGO_HOST:-${DB_HOST:-stratum-database-nginx}}"
-      STRATUM_MONGO_PORT: "${MONGO_PORT:-${DB_PORT:-27017}}"
-      STRATUM_MONGO_DB: "${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_RS: "${MONGO_REPLICA_SET:-rs0}"
-      STRATUM_MONGO_AUTH_SOURCE: "${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      # Nominative RESP wire-protocol env vars routed to Valkey 8.1
-      OVERLEAF_REDIS_HOST: "${CACHE_HOST:-valkey}"
-      OVERLEAF_REDIS_PORT: "${CACHE_PORT:-6379}"
-      OVERLEAF_REDIS_PASS: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
-      REDIS_HOST: "${CACHE_HOST:-valkey}"
-      REDIS_PORT: "${CACHE_PORT:-6379}"
-      REDIS_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
-    networks:
-      tenant_network:
-        aliases:
-          - overleaf
-          - stratum-workload
-    profiles:
-      - multi-org
-    labels:
-      <<: *sharelatex-common-labels
-      com.stratum-core.scenario: "multi-org"
-
-  # --------------------------------------------------------------------------
-  # 2. Multi-Org Dedicated Profile (`--profile multi-org-dedicated`, Recommended)
-  # Dual-homed sharelatex (`tenant_network` + private `app_internal`).
-  # MongoDB 8.0 (rs0) and Valkey 8.1 ACL live EXCLUSIVELY inside `app_internal`.
-  # --------------------------------------------------------------------------
-  sharelatex-multi-org-dedicated:
-    <<: *sharelatex-base
-    container_name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}-dedicated
+    container_name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}-isolated
     depends_on:
       mongo:
         condition: service_healthy
@@ -261,85 +247,34 @@ services:
         condition: service_healthy
     environment:
       <<: *sharelatex-env
-      OVERLEAF_MONGO_URL: "mongodb://${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}:${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}@mongo:27017/${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      STRATUM_MONGO_USER: "${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_PASS: "${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}"
-      STRATUM_MONGO_HOST: "mongo"
-      STRATUM_MONGO_PORT: "27017"
-      STRATUM_MONGO_DB: "${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_RS: "${MONGO_REPLICA_SET:-rs0}"
-      STRATUM_MONGO_AUTH_SOURCE: "${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      # Nominative RESP wire-protocol env vars routed to private Valkey 8.1
-      OVERLEAF_REDIS_HOST: "valkey"
-      OVERLEAF_REDIS_PORT: "6379"
-      OVERLEAF_REDIS_PASS: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
-      REDIS_HOST: "valkey"
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
+      TENANT_ORG: "${TENANT_ORG:?TENANT_ORG is required in isolated mode}"
     networks:
       tenant_network:
         aliases:
           - overleaf
-          - stratum-workload
-      app_internal: {}
-    profiles:
-      - multi-org-dedicated
-    labels:
-      <<: *sharelatex-common-labels
-      com.stratum-core.scenario: "multi-org-dedicated"
-
-  # --------------------------------------------------------------------------
-  # 3. Unique-Org Dedicated Profile (`--profile unique-org-dedicated`, Required Mono-Org)
-  # Dual-homed sharelatex (`stratum_applications` alias `app-${APP_PROJECT}` + `app_internal`).
-  # MongoDB 8.0 (rs0) and Valkey 8.1 ACL live EXCLUSIVELY inside `app_internal`.
-  # --------------------------------------------------------------------------
-  sharelatex-unique-org-dedicated:
-    <<: *sharelatex-base
-    container_name: stratum-app-${APP_PROJECT:-overleaf}
-    depends_on:
-      mongo:
-        condition: service_healthy
-      mongo-init:
-        condition: service_completed_successfully
-      valkey:
-        condition: service_healthy
-    environment:
-      <<: *sharelatex-env
-      OVERLEAF_MONGO_URL: "mongodb://${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}:${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}@mongo:27017/${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      STRATUM_MONGO_USER: "${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_PASS: "${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}"
-      STRATUM_MONGO_HOST: "mongo"
-      STRATUM_MONGO_PORT: "27017"
-      STRATUM_MONGO_DB: "${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_RS: "${MONGO_REPLICA_SET:-rs0}"
-      STRATUM_MONGO_AUTH_SOURCE: "${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      # Nominative RESP wire-protocol env vars routed to private Valkey 8.1
-      OVERLEAF_REDIS_HOST: "valkey"
-      OVERLEAF_REDIS_PORT: "6379"
-      OVERLEAF_REDIS_PASS: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
-      REDIS_HOST: "valkey"
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
-    networks:
-      stratum_applications:
-        aliases:
           - app-${APP_PROJECT:-overleaf}
-      app_internal: {}
+          - stratum-app-${APP_PROJECT:-overleaf}
+          - stratum-workload
+      app_internal:
+        aliases:
+          - overleaf
+          - app
     profiles:
-      - unique-org-dedicated
+      - isolated
     labels:
       <<: *sharelatex-common-labels
-      com.stratum-core.scenario: "unique-org-dedicated"
+      stratum.mode: "isolated"
+      stratum.role: "app"
 
   # --------------------------------------------------------------------------
-  # 3b. Standalone Local Development Profile (`--profile standalone`)
-  # Isolated inside `app_internal` (`internal: true`) without stratum-core or
-  # stratum-org, plus non-internal `standalone_local` (`enable_icc=false`) so
-  # Docker publishes loopback `127.0.0.1:${APP_LOCAL_PORT:-8080}:80` (ADR-0007).
+  # 2. Test / Local Development Mode (`--profile test`)
+  # Confined inside `app_internal` (`internal: true`) plus `test_local`
+  # (`enable_icc=false`), binding strictly `127.0.0.1:${APP_LOCAL_PORT:-8080}:80`
+  # (Zero Public Ports loopback exception).
   # --------------------------------------------------------------------------
-  sharelatex-standalone:
+  sharelatex-test:
     <<: *sharelatex-base
-    container_name: stratum-app-${APP_PROJECT:-overleaf}-standalone
+    container_name: stratum-app-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}-test
     depends_on:
       mongo:
         condition: service_healthy
@@ -348,36 +283,25 @@ services:
       valkey:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${APP_LOCAL_PORT:-8080}:80"
+      - "127.0.0.1:${APP_LOCAL_PORT:-8080}:${APP_PORT:-80}"
     environment:
       <<: *sharelatex-env
-      OVERLEAF_SECURE_COOKIE: "${OVERLEAF_STANDALONE_SECURE_COOKIE:-false}"
-      OVERLEAF_MONGO_URL: "mongodb://${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}:${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}@mongo:27017/${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}?replicaSet=${MONGO_REPLICA_SET:-rs0}&authSource=${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      STRATUM_MONGO_USER: "${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_PASS: "${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}"
-      STRATUM_MONGO_HOST: "mongo"
-      STRATUM_MONGO_PORT: "27017"
-      STRATUM_MONGO_DB: "${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
-      STRATUM_MONGO_RS: "${MONGO_REPLICA_SET:-rs0}"
-      STRATUM_MONGO_AUTH_SOURCE: "${MONGO_AUTH_SOURCE:-${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}}"
-      # Nominative RESP wire-protocol env vars routed to local Valkey 8.1
-      OVERLEAF_REDIS_HOST: "valkey"
-      OVERLEAF_REDIS_PORT: "6379"
-      OVERLEAF_REDIS_PASS: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
-      REDIS_HOST: "valkey"
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
+      OVERLEAF_SECURE_COOKIE: "${OVERLEAF_TEST_SECURE_COOKIE:-false}"
     networks:
-      - app_internal
-      - standalone_local
+      app_internal:
+        aliases:
+          - overleaf
+          - app
+      test_local: {}
     profiles:
-      - standalone
+      - test
     labels:
       <<: *sharelatex-common-labels
-      com.stratum-core.scenario: "standalone"
+      stratum.mode: "test"
+      stratum.role: "app"
 
   # --------------------------------------------------------------------------
-  # 4. Hardened Dedicated Document Engine (MongoDB 8.0 Replica Set 'rs0')
+  # 3. Hardened Dedicated Document Engine (MongoDB 8.0 Replica Set 'rs0')
   # Confined EXCLUSIVELY to `app_internal` (`internal: true`).
   # --------------------------------------------------------------------------
   mongo:
@@ -435,16 +359,15 @@ services:
       retries: 5
       start_period: 30s
     profiles:
-      - multi-org-dedicated
-      - unique-org-dedicated
-      - standalone
+      - isolated
+      - test
     labels:
       <<: *sharelatex-common-labels
       com.stratum-core.workload: "overleaf-mongo"
-      com.stratum-core.role: "dedicated-document-db"
+      stratum.role: "isolated-mongo"
 
   # --------------------------------------------------------------------------
-  # 5. MongoDB Replica Set & Scoped Tenant User Bootstrap (`mongo-init`)
+  # 4. MongoDB Replica Set & Scoped Tenant User Bootstrap (`mongo-init`)
   # Confined EXCLUSIVELY to `app_internal` (`internal: true`).
   # --------------------------------------------------------------------------
   mongo-init:
@@ -471,9 +394,9 @@ services:
       HOME: "/tmp"
       MONGO_ROOT_USERNAME: "${MONGO_ROOT_USERNAME:-stratum_admin}"
       MONGO_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD required}"
-      MONGO_TENANT_DB: "${MONGO_DB_NAME:-${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}}"
-      MONGO_TENANT_USER: "${MONGO_APP_USER:-${DB_USER:-${TENANT_ORG:-tenant}_overleaf}}"
-      MONGO_TENANT_PASS: "${MONGO_APP_PASSWORD:-${DB_PASSWORD:?DB_PASSWORD required}}"
+      MONGO_TENANT_DB: "${DB_NAME:-${TENANT_ORG:-tenant}_overleaf}"
+      MONGO_TENANT_USER: "${DB_USER:-${TENANT_ORG:-tenant}_overleaf}"
+      MONGO_TENANT_PASS: "${DB_PASSWORD:?DB_PASSWORD required}"
       MONGO_REPLICA_SET: "${MONGO_REPLICA_SET:-rs0}"
     entrypoint:
       - "bash"
@@ -542,16 +465,15 @@ services:
     networks:
       - app_internal
     profiles:
-      - multi-org-dedicated
-      - unique-org-dedicated
-      - standalone
+      - isolated
+      - test
     labels:
       <<: *sharelatex-common-labels
       com.stratum-core.workload: "overleaf-mongo-init"
-      com.stratum-core.role: "replicaset-bootstrap"
+      stratum.role: "isolated-mongo-init"
 
   # --------------------------------------------------------------------------
-  # 6. Hardened Dedicated In-Memory Cache & Pub/Sub (Valkey 8.1 ACL — BSD-3)
+  # 5. Hardened Dedicated In-Memory Cache & Pub/Sub (Valkey 8.1 ACL — BSD-3)
   # Confined EXCLUSIVELY to `app_internal` (`internal: true`).
   # --------------------------------------------------------------------------
   valkey:
@@ -563,13 +485,15 @@ services:
     read_only: true
     environment:
       TZ: "${TZ:-UTC}"
-      VALKEY_PASSWORD: "${CACHE_PASSWORD:-${VALKEY_PASSWORD:-${REDIS_PASSWORD:?CACHE_PASSWORD required}}}"
+      VALKEY_PASSWORD: "${CACHE_PASSWORD:?CACHE_PASSWORD required}"
+      VALKEY_HEALTHCHECK_PASSWORD: "${VALKEY_HEALTHCHECK_PASSWORD:?VALKEY_HEALTHCHECK_PASSWORD required}"
     entrypoint:
       - /bin/sh
       - -c
       - |
         umask 077
-        printf 'user default on >%s ~* &* +@all -acl -config -module -debug -shutdown -save -bgsave -bgrewriteaof -replicaof -slaveof\n' "$$VALKEY_PASSWORD" > /tmp/users.acl
+        printf 'user default on >%s ~* &* +@all -@dangerous -acl -config -module -debug -shutdown -save -bgsave -bgrewriteaof -replicaof -slaveof -keys\n' "$$VALKEY_PASSWORD" > /tmp/users.acl
+        printf 'user healthcheck on >%s -@all +ping\n' "$$VALKEY_HEALTHCHECK_PASSWORD" >> /tmp/users.acl
         chmod 600 /tmp/users.acl
         exec valkey-server --aclfile /tmp/users.acl --save "" --appendonly no --maxmemory "${CACHE_MAXMEMORY:-256mb}" --maxmemory-policy "${CACHE_MAXMEMORY_POLICY:-allkeys-lru}" --tcp-backlog 511 --timeout 300 --dir /data
     networks:
@@ -594,26 +518,22 @@ services:
         reservations:
           memory: "32M"
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$VALKEY_HEALTHCHECK_PASSWORD\" valkey-cli --user healthcheck ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 3
       start_period: 3s
     profiles:
-      - multi-org-dedicated
-      - unique-org-dedicated
-      - standalone
+      - isolated
+      - test
     labels:
       <<: *sharelatex-common-labels
       com.stratum-core.workload: "overleaf-valkey"
-      com.stratum-core.role: "dedicated-cache"
+      stratum.role: "isolated-valkey"
 
 networks:
   tenant_network:
     name: ${TENANT_NETWORK:-stratum_${TENANT_ORG:-tenant}_internal}
-    external: true
-  stratum_applications:
-    name: ${STRATUM_APPLICATIONS_NETWORK:-stratum_applications}
     external: true
   app_internal:
     name: ${APP_INTERNAL_NETWORK:-stratum-${TENANT_ORG:-tenant}-${APP_PROJECT:-overleaf}_internal}
@@ -623,9 +543,10 @@ networks:
     labels:
       com.stratum-core.managed-by: "stratum-overleaf"
       com.stratum-core.workload: "${APP_PROJECT:-overleaf}"
-      com.stratum-core.organization: "${TENANT_ORG:-tenant}"
-  standalone_local:
-    name: ${APP_STANDALONE_NETWORK:-stratum_${APP_PROJECT:-overleaf}_standalone_local}
+      stratum.org: "${TENANT_ORG:-tenant}"
+      stratum.role: "app-internal"
+  test_local:
+    name: ${APP_TEST_NETWORK:-stratum_${APP_PROJECT:-overleaf}_test_local}
     driver: bridge
     enable_ipv6: false
     driver_opts:
@@ -633,7 +554,8 @@ networks:
     labels:
       com.stratum-core.managed-by: "stratum-overleaf"
       com.stratum-core.workload: "${APP_PROJECT:-overleaf}"
-      com.stratum-core.scenario: "standalone"
+      stratum.org: "${TENANT_ORG:-tenant}"
+      stratum.role: "test-local"
 
 volumes:
   mongo_data:

@@ -1,8 +1,12 @@
 # ============================================================================
-# STRATUM-CORE - Overleaf Community Edition
-# Repository: stratum-apps / overleaf
+# STRATUM-CORE — Overleaf Community Edition
+# Repository: stratum-overleaf
 # Isolation by design, not by discipline.
 # ============================================================================
+
+# Audits and local reports (disallowed in repository history)
+AUDIT*.md
+AUDITORIA*.md
 
 # Environment variables and sensitive secrets
 .env

@@ -15,7 +15,8 @@
 .github
 
 # Local audit reports, backups, runtime data & temporary artifacts
-AUDITORIA.md
+AUDIT*.md
+AUDITORIA*.md
 data/
 backups/
 tmp/
