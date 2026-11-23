@@ -8,14 +8,14 @@ Contributions to **Stratum Overleaf** are welcomed. This repository implements t
 
 Every contribution must maintain the following architectural principles established by **Sandra Gabriela Puerto Torres**:
 
-1. **Pure Consumer Workload:** This repository must NOT introduce reverse proxies (Nginx), central database clusters (MongoDB), or ingress tunnels. Persistent databases are consumed externally through the platform boundary; dedicated sovereign Redis is hosted locally for workload-scoped pub/sub. Ingress and persistence belong strictly to the Organization and Platform layers.
-2. **Network Decoupling:** The workload must attach exclusively to the organization's internal network (`stratum_${TENANT_ORG}_internal`) via `external: true`.
+1. **Pure Consumer Workload:** This repository must NOT introduce reverse proxies (Nginx), perimeter gateways, or ingress tunnels. Dedicated `mongo:8.0` and `valkey:8.1-alpine` operate exclusively inside private `app_internal` across `isolated` and `test` modes (`delegated` mode is omitted).
+2. **Network Decoupling:** Under `--profile isolated`, only `sharelatex-isolated` attaches to the organization's internal network (`stratum_${TENANT_ORG}_internal`) via `external: true`.
 3. **Tenant Agnosticism:** Never introduce organization-specific hardcoded names, paths, or credentials. All tenant properties must remain configurable through environment variables (`${TENANT_ORG}`).
-4. **TeX Live Full Coverage:** Any image modification must retain full TeX Live coverage (`scheme-full`), essential fonts, and Pygments for syntax highlighting.
+4. **TeX Live Full Coverage:** Any image modification must retain full TeX Live coverage (`scheme-full`), essential fonts, and Pygments for syntax highlighting while keeping `ENABLE_SHELL_ESCAPE=false`.
 5. **Hardening Baseline:**
    * `no-new-privileges: true` on all services.
    * `pids_limit` and compute resource boundaries strictly preserved.
-   * Zero host-published ports (`0.0.0.0` or `127.0.0.1`).
+   * **Zero Public Ports:** Never bind `0.0.0.0` or `::` (only `--profile test` binds `127.0.0.1`).
 
 ---
 
