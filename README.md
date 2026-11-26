@@ -122,8 +122,8 @@ stratum doctor --live-probes
 
 ## 5. Author, Responsibility & Legal Notices
 
-* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres (SGPT) · **Distributor:** Isora Cloud Group
-* **AI Engineering:** Google Antigravity AI · DeepSeek
+* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres (SGPT) *(architect and designer; not the code creator)* · **Distributor:** Isora Cloud Group
+* **Code Generation & AI Engineering:** Google Antigravity AI · DeepSeek *(initial v1 code generation)*
 * **Websites & Contacts:** [https://stratum.isora.com.co](https://stratum.isora.com.co) · [https://sandrapuerto.com](https://sandrapuerto.com) · [contact@isora.com.co](mailto:contact@isora.com.co) · [security@isora.com.co](mailto:security@isora.com.co) · [legal@isora.com.co](mailto:legal@isora.com.co)
 * **License:** Apache License, Version 2.0 ([LICENSE](LICENSE)). Upstream **Overleaf CE (AGPL-3.0)** and **MongoDB Server (SSPL v1)** remain governed by their respective upstream licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (`[LEGAL-REVIEW-REQUIRED]`).
 
