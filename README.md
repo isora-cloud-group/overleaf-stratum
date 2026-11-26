@@ -1,5 +1,5 @@
 # Stratum-Overleaf · Collaborative LaTeX Studio
-*(Ultra-Full TeX Live Scheme-Full · Stratum Core v3.0.0 Architecture · Revision `3.2.0`)*
+*(Ultra-Full TeX Live Scheme-Full · Stratum Core v3.1.0 Architecture · Revision `3.2.0`)*
 
 > **«Aislamiento por diseño, no por disciplina»** — *(“Isolation by design, not by discipline”)*  
 > *Stratum is a reference architecture and tooling suite designed to reduce reliance on operational discipline when isolating workloads across Linux kernel network namespaces (`internal: true`) and `DOCKER-USER` firewall rules; it does not constitute a guarantee of security outcome.*
@@ -8,13 +8,13 @@
 
 [![Architecture](https://img.shields.io/badge/Architecture-Stratum%20Core%20v3.1-4f46e5?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/isora-cloud-group/stratum-core)
 [![Architect & Designer](https://img.shields.io/badge/Architect%20%26%20Designer-Sandra%20Gabriela%20Puerto%20Torres%20(SGPT)-f59e0b?style=for-the-badge&logo=shield&logoColor=white)](https://www.linkedin.com/in/sandra-puerto/)
-[![Distributor](https://img.shields.io/badge/Distributor-Isora%20Cloud%20Group-0ea5e9?style=for-the-badge&logo=cloud&logoColor=white)](https://stratum.isora.com.co)
+[![Umbrella Organization](https://img.shields.io/badge/Umbrella%20Org-Isora%20Cloud%20Group-0ea5e9?style=for-the-badge&logo=cloud&logoColor=white)](https://stratum.isora.com.co)
 [![Engine](https://img.shields.io/badge/LaTeX-Overleaf%205.5.0%20%7C%20TeX%20Live%20Full-0284c7?style=for-the-badge&logo=overleaf&logoColor=white)](Dockerfile)
 [![Cache](https://img.shields.io/badge/Cache-Valkey%208.1%20ACL%20(BSD--3)-dc2626?style=for-the-badge&logo=linux&logoColor=white)](THIRD-PARTY-NOTICES.md)
 [![Security](https://img.shields.io/badge/Security-Zero%20Public%20Ports%20%7C%20Shell--Escape%20Off-emerald?style=for-the-badge)](SECURITY.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg?style=for-the-badge)](LICENSE)
 
-**Product Suite:** Stratum Sovereign Multi-Tenant Architecture (`v3.0.0`)  
+**Product Suite:** Stratum Sovereign Multi-Tenant Architecture (`v3.1.0`)  
 **Repository:** `stratum-overleaf` *(overleaf-stratum)*  
 **Component:** `consumer-workload`  
 **Revision:** `3.2.0` (`sharelatex/sharelatex:5.5.0`, `mongo:8.0`, `valkey/valkey:8.1-alpine`)  
@@ -24,7 +24,7 @@
 
 ## 1. Overview & Supported Deployment Modes (No `delegated` Mode)
 
-This repository packages **Overleaf Community Edition (`5.5.0`)** with full TeX Live (`scheme-full`) for the **Stratum Architecture (`v3.0.0`)**. Every service in `docker-compose*.yml` declares an explicit `profiles:` list so topologies never collide. Single-organization deployments instantiate a single-tenant `stratum-org` island (`tunnel/` + org router) and deploy Overleaf under **`--profile isolated`**.
+This repository packages **Overleaf Community Edition (`5.5.0`)** with full TeX Live (`scheme-full`) for the **Stratum Architecture (`v3.1.0`)**. Every service in `docker-compose*.yml` declares an explicit `profiles:` list so topologies never collide. Single-organization deployments instantiate a single-tenant `stratum-org` island (`tunnel/` + org router) and deploy Overleaf under **`--profile isolated`**.
 
 ### Supported Deployment Matrix (`isolated` & `test` + Optional Outbound)
 
@@ -122,7 +122,7 @@ stratum doctor --live-probes
 
 ## 5. Architecture, Responsibility & Legal Notices
 
-* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres (SGPT) *(architect and designer; not the code creator)* · **Distributor:** Isora Cloud Group
+* **Architecture & Systems Design:** Sandra Gabriela Puerto Torres (SGPT) *(architect and designer; not the code creator)* · **Umbrella Organization:** Isora Cloud Group *(non-commercial project organization; released freely to the community)*
 * **Code Generation & AI Engineering:** Google Antigravity AI · DeepSeek *(initial v1 code generation)*
 * **Websites & Contacts:** [https://stratum.isora.com.co](https://stratum.isora.com.co) · [https://sandrapuerto.com](https://sandrapuerto.com) · [contact@isora.com.co](mailto:contact@isora.com.co) · [security@isora.com.co](mailto:security@isora.com.co) · [legal@isora.com.co](mailto:legal@isora.com.co)
 * **License:** Apache License, Version 2.0 ([LICENSE](LICENSE)). Upstream **Overleaf CE (AGPL-3.0)** and **MongoDB Server (SSPL v1)** remain governed by their respective upstream licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (`[LEGAL-REVIEW-REQUIRED]`).
