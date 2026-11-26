@@ -6,8 +6,8 @@
 >
 > 📖 **[Manual de Operación y Despliegue Paso a Paso](docs/MANUAL_DE_USO.md)** · 📜 **[Third-Party Notices (AGPL-3.0 / SSPL v1 / BSD-3-Clause)](THIRD-PARTY-NOTICES.md)**
 
-[![Architecture](https://img.shields.io/badge/Architecture-Stratum%20Core%20v3.0-4f46e5?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/sandra-puerto/stratum-core)
-[![Author](https://img.shields.io/badge/Copyright%20%26%20Architect-Sandra%20Gabriela%20Puerto%20Torres%20(SGPT)-f59e0b?style=for-the-badge&logo=shield&logoColor=white)](https://sandrapuerto.com)
+[![Architecture](https://img.shields.io/badge/Architecture-Stratum%20Core%20v3.1-4f46e5?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/isora-cloud-group/stratum-core)
+[![Architect & Designer](https://img.shields.io/badge/Architect%20%26%20Designer-Sandra%20Gabriela%20Puerto%20Torres%20(SGPT)-f59e0b?style=for-the-badge&logo=shield&logoColor=white)](https://www.linkedin.com/in/sandra-puerto/)
 [![Distributor](https://img.shields.io/badge/Distributor-Isora%20Cloud%20Group-0ea5e9?style=for-the-badge&logo=cloud&logoColor=white)](https://stratum.isora.com.co)
 [![Engine](https://img.shields.io/badge/LaTeX-Overleaf%205.5.0%20%7C%20TeX%20Live%20Full-0284c7?style=for-the-badge&logo=overleaf&logoColor=white)](Dockerfile)
 [![Cache](https://img.shields.io/badge/Cache-Valkey%208.1%20ACL%20(BSD--3)-dc2626?style=for-the-badge&logo=linux&logoColor=white)](THIRD-PARTY-NOTICES.md)
@@ -120,7 +120,7 @@ stratum doctor --live-probes
 
 ---
 
-## 5. Author, Responsibility & Legal Notices
+## 5. Architecture, Responsibility & Legal Notices
 
 * **Architecture & Systems Design:** Sandra Gabriela Puerto Torres (SGPT) *(architect and designer; not the code creator)* · **Distributor:** Isora Cloud Group
 * **Code Generation & AI Engineering:** Google Antigravity AI · DeepSeek *(initial v1 code generation)*
