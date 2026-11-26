@@ -1,7 +1,7 @@
 # CLAUDE.md — Engineering Guide for `stratum-overleaf`
 
 ## Role & Overview
-`stratum-overleaf` (`overleaf-stratum`) packages **Overleaf Community Edition (`sharelatex/sharelatex:5.5.0`)** with **TeX Live `scheme-full`** for the **Stratum Sovereign Multi-Tenant Architecture (`v3.0.0` suite / `v3.2.0` component)** under **Apache-2.0**.
+`stratum-overleaf` (`overleaf-stratum`) packages **Overleaf Community Edition (`sharelatex/sharelatex:5.5.0`)** with **TeX Live `scheme-full`** for the **Stratum Sovereign Multi-Tenant Architecture (`v3.1.0` suite / `v3.2.0` component)** under **Apache-2.0**.
 
 ## Mandatory Deployment Modes & Network Invariants (ONLY `isolated` & `test` — NO `delegated`)
 1. **Strict Two-Mode Topology (`Decision #5`):**

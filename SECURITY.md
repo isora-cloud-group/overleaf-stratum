@@ -3,7 +3,7 @@
 **Repository:** `stratum-overleaf` *(overleaf-stratum)*  
 **Security Operations:** security@isora.com.co  
 **General Contact:** contact@isora.com.co  
-**Revision:** `3.2.0` *(Stratum Architecture v3.0.0)*  
+**Revision:** `3.2.0` *(Stratum Architecture v3.1.0)*  
 **Status:** Production  
 
 ---
@@ -14,8 +14,8 @@ Security updates are provided for the following active revisions:
 
 | Component | Supported Revision | Status |
 |---|---|---|
-| `stratum-overleaf` (`sharelatex/sharelatex:5.5.0`) | `3.2.x` (`Stratum v3.0.0`) | :white_check_mark: Active / Supported |
-| Platform Baseline | `3.0.x` / `3.2.x` | :white_check_mark: Supported |
+| `stratum-overleaf` (`sharelatex/sharelatex:5.5.0`) | `3.2.x` (`Stratum v3.1.0`) | :white_check_mark: Active / Supported |
+| Platform Baseline | `3.1.x` / `3.2.x` | :white_check_mark: Supported |
 | Older releases (Legacy unprofiled / Redis 7) | `< 3.2.0` | :x: Unsupported |
 
 ---
@@ -33,6 +33,8 @@ Send vulnerability reports to **security@isora.com.co**, including:
 ---
 
 ## 3. Response Timeline
+
+*(Voluntary, non-binding targets only — community open-source project with no commercial SLA)*
 
 | Stage | Target |
 |---|---|
@@ -96,6 +98,6 @@ Good-faith security research adhering to responsible disclosure guidelines again
 | Repository | `stratum-overleaf` *(overleaf-stratum)* |
 | Maintainer & Architect | Sandra Gabriela Puerto Torres (SGPT) / Isora Cloud Group (`security@isora.com.co`) |
 | AI Engineering | Google Antigravity AI · DeepSeek |
-| Revision | `3.2.0` (`Stratum Core v3.0.0`) |
+| Revision | `3.2.0` (`Stratum Core v3.1.0`) |
 | License | Apache-2.0 (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)) |
 | Classification | Public Security Policy |
